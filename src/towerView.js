@@ -21,7 +21,7 @@ export function drawTower(hour)
     const left = building.left, right = building.right;
     const top = floorY(building.floors);
     const night = nightAmount(hour);
-    const light = {hour, night, ...currentSky()};
+    const light = {hour, night, ...currentSky(), walls: new Map, farWalls: new Map}; // see roomColors
     const poche = hexColor(POCHE);
 
     drawRoof(left, right, top);

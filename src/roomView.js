@@ -14,21 +14,64 @@ import { effectsOn } from './sky.js';
 export const SLAB = .24;               // floor thickness, it hangs down from the floor line
 const ROOM_H = FLOOR_H - SLAB;  // what shows of a room between two slabs
 
+///////////////////////////////////////////////////////////////////////////////
+// Wall colors
+
+// Rooms with the same kind of tenant have the same walls, so drawTower gives each frame's light two empty
+// maps, and the first room of each kind fills in its colors for the rest. Never change a color in place.
+export function roomColors(type, light)
+{
+    let colors = light.walls.get(type);
+    if (!colors)
+    {
+        // walls are muted a little so that people, cabs and lamps are the brightest things
+        const wall = hexColor(TENANT_TYPES[type].wall).lerp(hexColor('#8a7f86'), .2).lerp(hexColor('#ffbe6b'), light.night * .24);
+        light.walls.set(type, colors = {
+            wall,
+            skirting: wall.scale(.7, 1),
+            floor: wall.scale(.5, 1),
+            frame: wall.lerp(hexColor('#fffaf0'), .55),
+            paneTop: light.top.lerp(wall, .22),
+            paneLow: light.low.lerp(wall, .22),
+        });
+    }
+    return colors;
+}
+
+// the same for the far view, where the kind is a tenant type, 'vacant' or 'lobby'
+export function farRoomColors(kind, light)
+{
+    let colors = light.farWalls.get(kind);
+    if (!colors)
+    {
+        const muted = hexColor('#6d6c7c');
+        const wall = kind === 'lobby' ? hexColor('#cdbd9e') : kind === 'vacant' ? muted : hexColor(TENANT_TYPES[kind].wall).lerp(muted, .45);
+        light.farWalls.set(kind, colors = {
+            wall,
+            lit: wall.lerp(hexColor('#ffbe6b'), light.night * .4 * (kind === 'vacant' ? 0 : 1)),
+            floor: wall.scale(.62, 1),
+            pane: light.top.lerp(light.low, .5).lerp(wall, .6),
+        });
+    }
+    return colors;
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// Rooms
+
 // From far away a room is one quiet band of its tenant's color with its window strip, so the
 // cabs and the queues are what stands out. The furniture comes back when zoomed in.
 export function drawRoomFar(room, x, y, light)
 {
-    const {night, hour} = light, darkness = room.floor ? roomDarkness(room, hour) : 0;
-    const muted = hexColor('#6d6c7c');
-    const wall = room.floor ? room.type ? hexColor(TENANT_TYPES[room.type].wall).lerp(muted, .45) : muted : hexColor('#cdbd9e');
-    box(x, y, ROOM_W, ROOM_H, wall.lerp(hexColor('#ffbe6b'), night * .4 * (room.type || !room.floor ? 1 : 0)));
-    box(x, y, ROOM_W, .5, wall.scale(.62, 1));
+    const darkness = room.floor ? roomDarkness(room, light.hour) : 0;
+    const colors = farRoomColors(room.floor ? room.type || 'vacant' : 'lobby', light);
+    box(x, y, ROOM_W, ROOM_H, colors.lit);
+    box(x, y, ROOM_W, .5, colors.floor);
     if (room.type && room.type !== 'lawFirm')
     {
-        const pane = light.top.lerp(light.low, .5).lerp(wall, .6);
-        box(x + .7, y + 1.15, ROOM_W - 1.4, 1.1, pane);
+        box(x + .7, y + 1.15, ROOM_W - 1.4, 1.1, colors.pane);
         for (let i = 1; i < 3; ++i)
-            box(x + .7 + i * (ROOM_W - 1.4) / 3 - .15, y + 1.15, .3, 1.1, wall);
+            box(x + .7 + i * (ROOM_W - 1.4) / 3 - .15, y + 1.15, .3, 1.1, colors.wall);
     }
     drawRoomDark(x, y, darkness);
     if (room.reviews >= 3 && room.starSum / room.reviews < 2.5)
@@ -60,20 +103,17 @@ export function drawRoom(room, x, y, light, landing)
     if (!room.type)
         return drawVacantRoom(x, y);
 
-    // walls are muted a little so that people, cabs and lamps are the brightest things
-    const night = light.night, darkness = roomDarkness(room, light.hour);
-    const tenant = TENANT_TYPES[room.type];
-    const wall = hexColor(tenant.wall).lerp(hexColor('#8a7f86'), .2).lerp(hexColor('#ffbe6b'), night * .24);
-    box(x, y, ROOM_W, ROOM_H, wall);
+    const colors = roomColors(room.type, light);
+    box(x, y, ROOM_W, ROOM_H, colors.wall);
     shade(x, y, ROOM_W, ROOM_H, hexColor('#1a183038'), true);
-    box(x, y, ROOM_W, .42, wall.scale(.7, 1)); // skirting
-    box(x, y, ROOM_W, .14, wall.scale(.5, 1)); // floor
+    box(x, y, ROOM_W, .42, colors.skirting);
+    box(x, y, ROOM_W, .14, colors.floor);
 
     const random = new RandomGenerator(room.seed);
     if (room.type !== 'lawFirm') // the bookshelves cover that wall
-        drawRoomWindows(x, y, light, wall, landing);
-    ROOM_FURNITURE[room.type](x, y, night, landing, random, room.type);
-    drawRoomDark(x, y, darkness);
+        drawRoomWindows(x, y, colors, landing);
+    ROOM_FURNITURE[room.type](x, y, light.night, landing, random, room.type);
+    drawRoomDark(x, y, roomDarkness(room, light.hour));
 
     // a mark over a room whose people are upset
     if (room.reviews >= 3 && room.starSum / room.reviews < 2.5)
@@ -89,16 +129,14 @@ function drawVacantRoom(x, y)
 }
 
 // back windows show the sky
-function drawRoomWindows(x, y, light, wall, landing)
+function drawRoomWindows(x, y, colors, landing)
 {
-    const frame = wall.lerp(hexColor('#fffaf0'), .55);
-    const paneTop = light.top.lerp(wall, .22), paneLow = light.low.lerp(wall, .22);
     for (let wx = .7; wx < (landing ? 4 : ROOM_W - 1); wx += 2.15)
     {
-        box(x + wx - .07, y + 1.1, 1.44, 1.3, frame);
-        box(x + wx, y + 1.17, 1.3, 1.16, paneLow);
-        shade(x + wx, y + 1.17, 1.3, 1.16, paneTop);
-        box(x + wx + .62, y + 1.17, .06, 1.16, frame);
+        box(x + wx - .07, y + 1.1, 1.44, 1.3, colors.frame);
+        box(x + wx, y + 1.17, 1.3, 1.16, colors.paneLow);
+        shade(x + wx, y + 1.17, 1.3, 1.16, colors.paneTop);
+        box(x + wx + .62, y + 1.17, .06, 1.16, colors.frame);
     }
 }
 
