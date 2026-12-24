@@ -257,7 +257,8 @@ export function submitReview(person, quit, silent)
         return;
 
     // floating feedback in the tower
-    const head = person.pos.add(vec2(0, 1.7));
+    // out over the rooms, where it does not cover the cabs' labels
+    const head = person.pos.add(vec2(person.side * (person.shaft.w / 2 + .9), 1.7));
     if (quit)
     {
         new FloatText('1★', head, '#ff6b5e');

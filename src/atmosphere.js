@@ -45,6 +45,12 @@ export function skyColors(hour)
     return {top: mix('top'), low: mix('low'), light: mix('light')};
 }
 
+// the sky as it is right now, weather included
+export const currentSky = ()=> mood.sky;
+
+// 1 at the middle of the sunset
+export const duskAmount = (hour)=> clamp(1 - Math.abs(hour - 18.3) / 1.4) * (mood.rain ? .3 : 1);
+
 // 0 in full daylight, 1 at full night
 export const nightAmount = (hour)=> hour < 12 ? percent(hour, 7.5, 5.5) : percent(hour, 18, 20);
 
@@ -102,8 +108,8 @@ function updateMood()
     if (mood.rain)
     {
         const gray = hexColor('#8fa0b4').lerp(hexColor('#232a44'), mood.night);
-        mood.sky.top = mood.sky.top.lerp(gray, .55);
-        mood.sky.low = mood.sky.low.lerp(gray, .5);
+        mood.sky.top = mood.sky.top.lerp(gray, .88);
+        mood.sky.low = mood.sky.low.lerp(gray.lerp(WHITE, .18 * (1 - mood.night)), .85);
         mood.sky.light = mood.sky.light.multiply(hexColor('#d3dcea'));
         mood.lamps = lerp(mood.lamps, 1, .35);
     }
@@ -177,6 +183,7 @@ void mainImage(out vec4 c, vec2 uv)
     float lit = clamp(.62 + (density - cloud(q + vec2(clamp((sun.x - localUV.x) * 4., -1., 1.) * .16, .3))) * 3.2, 0., 1.);
     vec3 shade = mix(zenith.rgb, horizon.rgb, .55);
     vec3 bright = mix(mix(vec3(1), horizon.rgb, .25), horizon.rgb * 1.15, night);
+    bright = mix(bright, horizon.rgb, cover * .8);
     color = mix(color, mix(shade, bright, lit), shape * mix(.85, .6, night));
 
     c = vec4(clamp(color / max(sceneLight.rgb, .05), 0., 1.), 1);
@@ -324,6 +331,14 @@ function drawStreet()
         for (const lamp of lamps)
             drawTile(vec2(lamp.pos.x, -3.1), vec2(2.4, 3.4), icons.glow, new Color(1, .82, .5, sheen));
 
+    // puddles hold a piece of the sky
+    if (mood.rain)
+        for (let i = 0; i < 9; ++i)
+        {
+            const x = left + mod(i * 17.3 - left, width);
+            drawTile(vec2(x, i % 2 ? -1.75 : -4.1), vec2(3.4 + i % 3, .34), icons.circle, mood.sky.low.scale(1, .5));
+        }
+
     // the far lane drives right, the near lane left
     for (const farLane of [true, false])
         for (const car of cars)
@@ -393,14 +408,14 @@ function lightStreet()
 // falls behind the tower and its cutaway rooms, so it never hides a person
 function drawRain()
 {
-    const view = getCameraSize(), drops = 150;
-    const color = new Color(.86, .92, 1, .3), splash = new Color(.86, .92, 1, .4);
+    const view = getCameraSize(), drops = 260;
+    const color = new Color(.86, .92, 1, .5), splash = new Color(.86, .92, 1, .6);
     for (let i = 0; i < drops; ++i)
     {
         const depth = .6 + mod(i * .618, 1) * .7;
         const y = mod(i * 7.13 - time * 34 * depth, view.y) + cameraPos.y - view.y / 2;
         const x = mod(i * 13.7 + y * .12, view.x) + cameraPos.x - view.x / 2;
-        y > 0 && drawRect(vec2(x, y), vec2(.045, 1.15 * depth), color, .12);
+        y > 0 && drawRect(vec2(x, y), vec2(view.y / 620, 1.5 * depth), color, .12);
     }
     for (let i = 0; i < 26; ++i)
     {

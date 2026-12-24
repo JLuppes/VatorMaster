@@ -29,9 +29,14 @@
     .ljs-menu-panel button.ljs-menu-item { font-weight: bold; border-radius: 8px; }
     .ljs-menu-item.ljs-menu-text { color: #dcdfe4; line-height: 1.5; }
     .ljs-menu-panel[data-menu-id="help"] { max-width: min(620px, 92vw); }
-    .ljs-menu-panel[data-menu-id="levels"] { width: min(620px, 92vw); max-width: none; }
-    .ljs-menu-panel[data-menu-id="levels"] button { font-size: 1em; text-align: left; }
-    .ljs-menu-panel[data-menu-id="levels"] button:last-child { text-align: center; }
+    .ljs-menu-panel[data-menu-id="levels"] { width: min(680px, 94vw); max-width: none; }
+    .ljs-menu-panel[data-menu-id="levels"] .ljs-grid-cell { padding: 6px 6px 10px; border-radius: 10px; }
+    .ljs-menu-panel[data-menu-id="levels"] .ljs-grid-icon { width: 100%; }
+    .ljs-menu-panel[data-menu-id="levels"] .ljs-grid-label { font-size: .85em; line-height: 1.4; margin-top: 6px; white-space: pre-line; color: #c3c9d6; }
+    .ljs-menu-panel[data-menu-id="levels"] .ljs-grid-label::first-line { font-size: 1.2em; font-weight: bold; color: #f7f1e3; }
+
+    /* the way back stays in view however long the text is */
+    .ljs-menu-panel[data-menu-id="help"] button:last-child { position: sticky; bottom: 0; flex-shrink: 0; }
 
     /* the one main action of a menu */
     .ljs-menu-panel [data-item-id="play"],

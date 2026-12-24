@@ -8,11 +8,11 @@
 */
 
 import {
-    abs, cameraFit, cameraPos, cameraScale, clamp, Color,
-    keyDirection, keyWasPressed, lerp, mainCanvasSize, mainContext, min, mouseIsDown, mousePos,
-    mousePosScreen, mouseWasPressed, mouseWheel, paused, percent, setCameraPos, setCameraScale,
-    setCanvasPixelRatio, setDebugKey, setFontDefault, setSoundVolume, setTimeScale, TileInfo,
-    timeDelta, toggleFullscreen, vec2,
+    abs, cameraFit, cameraPos, cameraScale, clamp, Color, keyDirection, keyWasPressed, lerp,
+    mainCanvasSize, mainContext, min, mouseIsDown, mousePos, mousePosScreen, mouseWasPressed,
+    mouseWheel, paused, percent, setCameraPos, setCameraScale, setCanvasPixelRatio, setDebugKey,
+    setFontDefault, setSoundVolume, setTimeScale, smoothStep, TileInfo, timeDelta,
+    timeReal, toggleFullscreen, vec2,
 } from 'littlejsengine';
 import {
     building, cabs, crowd, gameSpeed, gameState, run, selectedCab, setCabs, setCrowd,
@@ -28,13 +28,14 @@ import {
     overnightChanges, roomColumns,
 } from './building.js';
 import { createAtmosphere, rooftopSteam, setEffects, updateAtmosphere } from './atmosphere.js';
-import { spawnPeople } from './people.js';
+import { Person, spawnPeople } from './people.js';
 import { clearSavedRun, getSavedRun, restoreRun, saveRun } from './savedRun.js';
 import { applyPendingConstruction, rebuildCabs } from './cabs.js';
 import {
     drawPhone, mouseOverPhone, phone, phoneInput, phoneScreenWidth, uiHeading, uiRound, uiText,
     uiWrap,
 } from './phone.js';
+import { levelPicture } from './levelCards.js';
 import { RADIUS, UI, UI_FONT } from './theme.js';
 import {
     bindPauseKey, clearSubmenuStack, createHelpMenu, createMenu, createOptionsMenu,
@@ -156,7 +157,7 @@ export function startDay()
 export function scenarioLabel(scenario)
 {
     const count = scenario.cabs || 1;
-    return `${scenario.name}: day ${scenario.day || 1}, ${scenario.floors || START_TENANTS.length + 1} floors, ${count}${scenario.auto ? ' auto' : ''} cab${count > 1 ? 's' : ''}`;
+    return `${scenario.name}\nDay ${scenario.day || 1}, ${scenario.floors || START_TENANTS.length + 1} floors\n${count}${scenario.auto ? ' auto' : ''} cab${count > 1 ? 's' : ''}`;
 }
 
 export const scenarioIsStandard = ()=> run.scenario === SCENARIOS[0];
@@ -348,26 +349,29 @@ function createMenus()
         onHide: popMenu,
         items:
         [
-            ...SCENARIOS.flatMap((scenario)=>
-            [
-                {type:'button', label: scenarioLabel(scenario), title: scenario.desc, onClick: ()=> confirmNewRun(()=>
+            {type:'grid', columns: 3, cells: SCENARIOS.map((scenario)=>
+            ({
+                label: scenarioLabel(scenario), title: scenario.desc, earned: true,
+                onClick: ()=> confirmNewRun(()=>
                 {
                     clearSubmenuStack();
                     hideAllMenus();
                     startRun(scenario);
-                })},
-            ]),
+                }),
+            }))},
             {type:'separator'},
             {type:'button', label:'BACK', onClick: ()=> hideMenu('levels')},
         ],
     });
+    document.querySelectorAll('[data-menu-id="levels"] .ljs-grid-icon').forEach((icon, i)=>
+        icon.append(levelPicture(SCENARIOS[i], i)));
     createHelpMenu({
         title: 'HOW TO PLAY',
-        text:  'Get people where they are going. When they finish a trip they rate you on the UpRate app, and the app pays you. Better ratings pay more, and if people wait too long they take the stairs and leave one star.\n\n' +
-               'CLICK A SHAFT at a floor to queue a stop for that cab. Click elsewhere on a floor to send the selected cab. Click a stop again to cancel it. Gold figures in a shaft are riders who want that floor, one figure each. A numbered badge is a queued stop and its place in that cab\'s order.\n\n' +
-               'Keys: 1-9 send a cab to the floor under the mouse. Tab selects the next cab. Space pauses. Wheel zooms, arrows or WASD pan when zoomed, right-drag pans.\n\n' +
-               'Each night you get paid out, pay the bills, and the board checks your rating. Three warnings and you are fired. Good days clear a warning.\n\n' +
-               'The game saves at the start of each day. If you leave, you continue from that morning.',
+        text:  'MOVE THE CABS\nClick a shaft at a floor to queue a stop. Click it again to cancel. Click a room to send the selected cab.\n\n' +
+               'READ THE SHAFT\nGold figures are riders who want that floor. Numbered badges are queued stops, in order.\n\n' +
+               'GET PAID\nFast trips earn stars, and stars earn money. Anyone who waits too long takes the stairs and leaves one star. Three warnings from the board and you are fired. Good days clear a warning.\n\n' +
+               'KEYS\n1 to 9 send a cab to the floor under the mouse. Tab picks the next cab. Space pauses. Wheel zooms, arrows, WASD or right-drag pan.\n\n' +
+               'The game saves each morning.',
     });
     createOptionsMenu({
         extraItems:
@@ -424,6 +428,8 @@ export function gameUpdatePost()
 {
     updateCamera();
     rooftopSteam();
+    if (gameState === 'title')
+        animateTitle();
     if (gameState === 'night')
         nightClock += 1 / 60;
     if (paused || !isPlaying())
@@ -434,6 +440,25 @@ export function gameUpdatePost()
     bindPauseKey();
     if (keyWasPressed('Space') && gameState === 'day')
         setGameSpeed(gameSpeed ? 0 : 1);
+}
+
+// Behind the title one cab goes about its evening. The menu pauses the game, so it is moved here.
+const TITLE_STOPS = [0, 3, 1, 4, 2, 5];
+export function animateTitle()
+{
+    const cab = cabs[0], legTime = 4.5, travel = .62;
+    if (!cab.riders.length)
+        for (let i = 0; i < 2; ++i)
+        {
+            const rider = new Person(cab.pos.x, 0, 3, undefined, i ? 'office' : 'apartment', false, 0);
+            rider.state = 'ride';
+            rider.cab = cab;
+            cab.riders.push(rider);
+        }
+    const leg = Math.floor(timeReal / legTime), part = timeReal / legTime % 1;
+    const stop = (i)=> floorY(TITLE_STOPS[i % TITLE_STOPS.length]);
+    cab.pos.y = lerp(stop(leg), stop(leg + 1), smoothStep(min(part / travel, 1)));
+    cab.doorOpen = clamp(Math.min(part - travel, 1 - part) * 12);
 }
 
 // which floor and cab the mouse is on, if any
@@ -585,8 +610,10 @@ export function drawHud()
         const lines = uiWrap(ctx, tip, min(width - 48, 400), 14, 'bold');
         ctx.font = `bold 14px ${UI_FONT}`;
         const tipW = lines.reduce((most, line)=> Math.max(most, ctx.measureText(line).width), 0) + 28;
-        uiRound(ctx, 10, 72, tipW, lines.length * 19 + 15, RADIUS.card, UI.gold);
-        lines.forEach((line, i)=> uiText(ctx, line, 24, 90 + i * 19, 14, UI.onGold, 'left', 'bold'));
+        const tipH = lines.length * 19 + 15;
+        uiRound(ctx, 10, 72, tipW, tipH, RADIUS.card, UI.overlay);
+        uiRound(ctx, 10, 80, 4, tipH - 16, 2, UI.gold);
+        lines.forEach((line, i)=> uiText(ctx, line, 26, 90 + i * 19, 14, UI.text, 'left', 'bold'));
     }
 
     // paused banner

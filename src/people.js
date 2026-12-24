@@ -5,8 +5,8 @@
 */
 
 import {
-    abs, clamp, Color, drawText, drawTile, EngineObject, hsl, lerp, max, min, PI, rand,
-    randInt, randPick, timeDelta, Timer, vec2,
+    abs, clamp, Color, drawRect, drawText, drawTile, EngineObject, hsl, lerp, max, min, percent,
+    PI, rand, randInt, randPick, time, timeDelta, Timer, vec2,
 } from 'littlejsengine';
 import { building, crowd, icons, run, stats } from './state.js';
 import {
@@ -174,11 +174,14 @@ export class Person extends EngineObject
         const swing = this.walking ? Math.sin(this.walkPhase) * .1 : 0;
         const bob = this.walking ? abs(Math.cos(this.walkPhase)) * .04 : 0;
         const color = (c)=> alpha < 1 ? c.scale(1, alpha) : c;
+        const waiting = this.state === 'queue', anger = waiting ? percent(this.waited / this.patience, .6, 1) : 0;
+        if (anger)
+            x += Math.sin(time * 26 + this.walkPhase) * .035 * anger;
         const outfit = color(this.outfit), legs = color(hexColor(this.vip ? '#14141b' : '#2b2f3d'));
 
-        // a dark edge and a shadow at the feet lift people off the furniture behind them
-        const edge = new Color(.06, .07, .13, .5 * alpha);
-        drawTile(vec2(x, y + .02), vec2(.7, .14), icons.circle, edge);
+        // a shadow at the feet and an edge lift people off the furniture, a light one while they wait
+        const edge = waiting ? new Color(1, .96, .86, .95) : new Color(.06, .07, .13, .5 * alpha);
+        drawTile(vec2(x, y + .02), vec2(.7, .14), icons.circle, new Color(.06, .07, .13, .5 * alpha));
         y += bob;
         drawTile(vec2(x, y + .66), vec2(.52, .74), icons.roundSquare, edge);
         drawTile(vec2(x, y + 1.13), vec2(.48), icons.circle, edge);
@@ -191,10 +194,18 @@ export class Person extends EngineObject
         drawTile(vec2(x, y + .66), vec2(.42, .62), icons.roundSquare, outfit);
         if (this.vip)
             box(x - .04, y + .52, .08, .38, color(hexColor('#ffd166'))); // gold tie
-        box(x + this.facing * .13 - .05, y + .46 - swing * .3, .1, .38, outfit.scale(.76, 1));
+        if (anger > .35)
+        {
+            // both arms up
+            const wave = Math.sin(time * 14 + this.walkPhase) * .06;
+            for (const side of [-1, 1])
+                drawRect(vec2(x + side * .27, y + 1.05), vec2(.1, .44), outfit.scale(.76, 1), side * (.45 + wave));
+        }
+        else
+            box(x + this.facing * .13 - .05, y + .46 - swing * .3, .1, .38, outfit.scale(.76, 1));
 
         // head and hair
-        drawTile(vec2(x, y + 1.12), vec2(.38), icons.circle, color(this.skin));
+        drawTile(vec2(x, y + 1.12), vec2(.38), icons.circle, color(this.skin).lerp(new Color(.93, .25, .16, alpha), anger * .75));
         drawTile(vec2(x - this.facing * .03, y + 1.23), vec2(.38, .22), icons.circle, color(this.hair));
         if (this.state === 'quit')
             drawTile(vec2(x, y + 1.12), vec2(.4), icons.circle, new Color(.9, .1, .05, .55 * alpha));
@@ -214,8 +225,8 @@ export class Person extends EngineObject
         const worn = this.waited / this.patience;
         if (worn > .25)
         {
-            box(x - .22, y + 1.42, .44, .17, hexColor('#141822'));
-            box(x - .19, y + 1.45, .38 * (1 - worn), .11, hsl(lerp(.33, 0, worn), .9, .58));
+            box(x - .24, y + 1.42, .48, .22, hexColor('#141822'));
+            box(x - .2, y + 1.46, .4 * (1 - worn), .14, hsl(lerp(.33, 0, worn), .9, .58));
         }
         if (this.vip)
             drawTile(vec2(x + .3, y + 1.2), vec2(.34), icons.star, hexColor('#ffd166'));

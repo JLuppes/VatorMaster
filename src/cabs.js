@@ -413,15 +413,15 @@ export class Cab extends EngineObject
         const shaftTop = floorY(building.floors);
 
         // cable and counterweight
-        drawRect(vec2(x, (y + CAB_H + shaftTop) / 2), vec2(.07, shaftTop - y - CAB_H), hexColor(upgradeLevel('cables') >= 2 ? '#c9a86b' : '#7c8498'));
+        drawRect(vec2(x, (y + CAB_H + shaftTop) / 2), vec2(.05, shaftTop - y - CAB_H), hexColor(upgradeLevel('cables') >= 2 ? '#8a7650' : '#4f576c'));
         const weightY = shaftTop - y - CAB_H - 1.6;
-        box(x + CAB_W / 2 - .22, clamp(weightY, .2, shaftTop - 1.8), .18, 1.5, hexColor('#4f5870'));
+        box(x + CAB_W / 2 - .22, clamp(weightY, .2, shaftTop - 1.8), .18, 1.5, hexColor('#333a4d'));
 
         // over the cable so it does not cut through them, under the cab so it passes in front
         this.drawMarkers();
 
         // light spills into the shaft, and the selected cab gets a white edge
-        drawTile(vec2(x, y + CAB_H / 2), vec2(4.4, 4.8), icons.glow, new Color(1, .86, .58, .2 + .2 * this.doorOpen));
+        drawTile(vec2(x, y + CAB_H / 2), vec2(4.4, 4.8).scale(isFarView() ? 1.6 : 1), icons.glow, new Color(1, .86, .58, .2 + .2 * this.doorOpen));
         if (cabs[selectedCab] === this)
             box(x - CAB_W / 2 - .12, y - .1, CAB_W + .24, CAB_H + .24, new Color(1, 1, 1, .8 + .2 * Math.sin(timeReal * 4)));
 
@@ -484,7 +484,8 @@ export class Cab extends EngineObject
         if (next !== undefined)
         {
             const fromY = this.pos.y + CAB_H / 2, toY = floorY(next) + badgeHeight;
-            drawRect(vec2(x, (fromY + toY) / 2), vec2(.09, abs(toY - fromY)), this.cabColor.scale(1, .5));
+            const selected = cabs[selectedCab] === this;
+            drawRect(vec2(x, (fromY + toY) / 2), vec2(selected ? .16 : .09, abs(toY - fromY)), this.cabColor.scale(1, selected ? .85 : .4));
         }
 
         const wants = new Map;
@@ -512,7 +513,7 @@ export class Cab extends EngineObject
     // one small figure a rider, up to two rows of six as that is the largest cab
     drawRiderFigures(y, count, needsStop)
     {
-        const perRow = 6, spacing = .29;
+        const perRow = 6, spacing = min(.42, (CAB_W - .1) / min(count, perRow));
         const pulse = needsStop ? .9 + .2 * Math.sin(timeReal * 6) : 1;
         if (needsStop)
             drawTile(vec2(this.pos.x, y + .55), vec2(1.9, 1.3), icons.glow, new Color(1, .68, .3, .55));
@@ -521,10 +522,10 @@ export class Cab extends EngineObject
             const row = Math.floor(i / perRow);
             const inRow = min(count - row * perRow, perRow);
             const figureX = this.pos.x + (i % perRow - (inRow - 1) / 2) * spacing;
-            const figureY = y + .12 + row * .5;
+            const figureY = y + .14 + row * .62;
             const gold = hexColor('#ffd166');
-            drawRect(vec2(figureX, figureY + .12), vec2(.2 * pulse, .24 * pulse), gold);
-            drawTile(vec2(figureX, figureY + .33), vec2(.19 * pulse), icons.circle, gold);
+            drawRect(vec2(figureX, figureY + .14), vec2(.25 * pulse, .3 * pulse), gold);
+            drawTile(vec2(figureX, figureY + .42), vec2(.25 * pulse), icons.circle, gold);
         }
     }
 }

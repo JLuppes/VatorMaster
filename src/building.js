@@ -6,15 +6,15 @@
 */
 
 import {
-    abs, cameraPos, cameraScale, Color, drawRect, drawText, drawTile, getCameraSize, hsl,
+    abs, cameraPos, cameraScale, clamp, Color, drawRect, drawText, drawTile, getCameraSize, hsl,
     isOverlapping, max, percent, PI, rand, randInt, RandomGenerator, randPick, randWeighted, time,
-    vec2,
+    timeReal, vec2,
 } from 'littlejsengine';
 import { building, icons, run, setBuilding, stats } from './state.js';
 import {
     CAB_W, FLOOR_H, GROWTH_PLAN, LANE_W, MAX_FLOORS, ROOM_W, START_TENANTS, TENANT_TYPES,
 } from './constants.js';
-import { effectsOn, nightAmount, outdoor, skyColors } from './atmosphere.js';
+import { currentSky, duskAmount, effectsOn, nightAmount, outdoor } from './atmosphere.js';
 
 ///////////////////////////////////////////////////////////////////////////////
 // Small color helpers, colors are made once and kept
@@ -306,17 +306,27 @@ export function drawTower(hour)
     const left = building.left, right = building.right;
     const top = floorY(building.floors);
     const night = nightAmount(hour);
-    const light = {hour, night, ...skyColors(hour)};
+    const light = {hour, night, ...currentSky()};
     const poche = hexColor(POCHE);
 
     drawRoof(left, right, top);
 
     // every floor's rooms
-    for (const column of building.columns)
+    const draw = isFarView() ? drawRoomFar : drawRoom;
+    building.columns.forEach((column, i)=>
+    {
+        // a room left of a shaft keeps its last few steps free for the queue and the hall fixtures
+        const landing = building.columns[i + 1]?.kind === 'shaft';
         if (column.kind === 'room')
             for (let floor = 0; floor < building.floors; ++floor)
                 if (isOnScreenBox(column.x, floorY(floor), column.w, FLOOR_H))
-                    drawRoom(column.cells[floor], column.x, floorY(floor), light);
+                    draw(column.cells[floor], column.x, floorY(floor), light, landing);
+    });
+
+    // the low sun warms the side it sets on
+    const dusk = duskAmount(hour);
+    if (dusk > 0)
+        drawTile(vec2((left + right) / 2, top / 2), vec2(top, right - left), icons.fade, new Color(1, .5, .2, .34 * dusk), PI / 2);
 
     // floor slabs stop at the shafts, a soft shadow under each gives the rooms some depth
     for (const column of building.columns)
@@ -341,7 +351,7 @@ export function drawTower(hour)
     // stone outer walls, with a course at every floor
     for (const x of [left - .5, right])
     {
-        box(x, 0, .5, top, outdoor('#b9aa92'));
+        box(x, 0, .5, top, outdoor('#b9aa92').lerp(hexColor('#ff9b5c'), x < 0 ? 0 : dusk * .8));
         box(x < 0 ? left - .1 : right, 0, .1, top, poche);
         for (let floor = 0; floor <= building.floors; ++floor)
             box(x - .06, floorY(floor) - SLAB, .62, SLAB, outdoor('#d2c4aa'));
@@ -421,7 +431,7 @@ export function drawShaft(shaft, top)
 
         if (far)
         {
-            waiting && drawQueueCount(queue, left - 1.5, y);
+            waiting && drawQueueCount(queue, left - .3, y);
             continue;
         }
 
@@ -463,12 +473,43 @@ export function drawShaft(shaft, top)
     }
 }
 
-// how many are waiting, from calm white to red as the most impatient runs out
+// how many are waiting, on a badge that grows with the line and turns from white to red as the
+// most impatient person runs out, the last of them shake
 function drawQueueCount(queue, x, y)
 {
     const worst = queue.reduce((most, p)=> max(most, p.waited / p.patience), 0);
-    const color = worst > .75 ? '#ff7d66' : worst > .45 ? '#ffd166' : '#ffffff';
-    label('' + queue.length, x, y + 2.05, 1, hexColor(color), 11);
+    const color = worst > .75 ? '#ff6a50' : worst > .45 ? '#ffd166' : '#f7f1e3';
+    const size = max(1.25 + clamp(queue.length / 14) * 1.15, 13 / cameraScale);
+    const width = size * (queue.length > 9 ? 1.55 : 1.15);
+    const shake = worst > .75 ? Math.sin(timeReal * 30) * .08 : 0;
+    const pos = vec2(x - width / 2 + shake, y + max(size / 2 + .1, 1.35));
+    if (worst > .75)
+        drawTile(pos, vec2(width * 2.4, size * 2.4), icons.glow, new Color(1, .3, .2, .55));
+    drawTile(pos, vec2(width + .3, size + .3), icons.roundSquare, hexColor('#141822'));
+    drawTile(pos, vec2(width, size), icons.roundSquare, hexColor(color));
+    drawText('' + queue.length, pos.add(vec2(0, -size * .04)), size * .82, hexColor('#1d1a12'), 0, undefined, 'center', undefined, 'bold');
+}
+
+// From far away a room is one quiet band of its tenant's color with its window strip, so the
+// cabs and the queues are what stands out. The furniture comes back when zoomed in.
+function drawRoomFar(room, x, y, light)
+{
+    const {night, hour} = light, darkness = room.floor ? roomDarkness(room, hour) : 0;
+    const muted = hexColor('#6d6c7c');
+    const wall = room.floor ? room.type ? hexColor(TENANT_TYPES[room.type].wall).lerp(muted, .45) : muted : hexColor('#cdbd9e');
+    box(x, y, ROOM_W, ROOM_H, wall.lerp(hexColor('#ffbe6b'), night * .4 * (room.type || !room.floor ? 1 : 0)));
+    box(x, y, ROOM_W, .5, wall.scale(.62, 1));
+    if (room.type && room.type !== 'lawFirm')
+    {
+        const pane = light.top.lerp(light.low, .5).lerp(wall, .6);
+        box(x + .7, y + 1.15, ROOM_W - 1.4, 1.1, pane);
+        for (let i = 1; i < 3; ++i)
+            box(x + .7 + i * (ROOM_W - 1.4) / 3 - .15, y + 1.15, .3, 1.1, wall);
+    }
+    if (darkness)
+        box(x, y, ROOM_W, ROOM_H, new Color(.07, .09, .2, (effectsOn() ? .4 : .72) * darkness));
+    if (room.reviews >= 3 && room.starSum / room.reviews < 2.5)
+        label('!', x + ROOM_W - .9, y + 1.6, .9, hexColor('#ff6a55'), 11);
 }
 
 // rooms nobody sleeps in go dark after closing, each in its own time
@@ -481,7 +522,7 @@ export function roomDarkness(room, hour)
 }
 
 // the room's own furniture, drawn with simple rects, seeded so each stays the same
-export function drawRoom(room, x, y, light)
+export function drawRoom(room, x, y, light, landing)
 {
     if (!room.floor)
         return drawLobbyRoom(room, x, y, light.night);
@@ -513,7 +554,7 @@ export function drawRoom(room, x, y, light)
     {
         const frame = wall.lerp(hexColor('#fffaf0'), .55);
         const paneTop = light.top.lerp(wall, .22), paneLow = light.low.lerp(wall, .22);
-        for (let wx = .7; wx < ROOM_W - 1; wx += 2.15)
+        for (let wx = .7; wx < (landing ? 4 : ROOM_W - 1); wx += 2.15)
         {
             box(x + wx - .07, y + 1.1, 1.44, 1.3, frame);
             box(x + wx, y + 1.17, 1.3, 1.16, paneLow);
@@ -529,15 +570,16 @@ export function drawRoom(room, x, y, light)
         box(x + .5, y + .14, 2.2, .5, hexColor('#6e4d32'));
         box(x + .6, y + .5, 2, .3, spread);
         box(x + .55, y + .5, .5, .4, hexColor('#f4f1ea'));
-        box(x + 4.9, y + .14, 1.3, .6, hexColor('#856045'));
-        box(x + 5.4, y + .74, .12, .6, hexColor('#333'));
-        drawTile(vec2(x + 5.46, y + 1.45), vec2(.5), icons.circle, hexColor('#ffe08a'));
-        drawTile(vec2(x + 5.46, y + 1.45), vec2(1.2 + night), icons.glow, new Color(1, .9, .6, .15 + night * .3));
+        const table = x + (landing ? 3.3 : 4.9);
+        box(table, y + .14, 1.3, .6, hexColor('#856045'));
+        box(table + .5, y + .74, .12, .6, hexColor('#333'));
+        drawTile(vec2(table + .56, y + 1.45), vec2(.5), icons.circle, hexColor('#ffe08a'));
+        drawTile(vec2(table + .56, y + 1.45), vec2(1.2 + night), icons.glow, new Color(1, .9, .6, .15 + night * .3));
     }
     else if (room.type === 'office' || room.type === 'startup')
     {
         // a row of desks with glowing screens
-        for (let d = 0; d < 3; ++d)
+        for (let d = 0; d < (landing ? 2 : 3); ++d)
         {
             const dx = x + .7 + d * 2.1;
             box(dx, y + .14, 1.5, .58, hexColor(room.type === 'office' ? '#6b7582' : '#e9edf2'));
@@ -551,7 +593,7 @@ export function drawRoom(room, x, y, light)
         box(x + .3, y + .14, 2.2, .8, hexColor('#7a4f30'));
         box(x + .3, y + .9, 2.2, .12, hexColor('#efe6cf'));
         drawTile(vec2(x + 1.4, y + 1.25), vec2(.5), icons.circle, hexColor('#c84e35'));
-        for (let t = 0; t < 2; ++t)
+        for (let t = 0; t < (landing ? 1 : 2); ++t)
         {
             const tx = x + 3.7 + t * 1.7;
             box(tx - .35, y + .66, .9, .1, hexColor('#5c3b23'));
@@ -581,7 +623,7 @@ export function drawRoom(room, x, y, light)
         box(x + .6, y + 1.45, 2.8, .06, hexColor('#cfb36a'));
         for (let c = 0; c < 7; ++c)
             box(x + .75 + c * .38, y + .62, .3, .84, hsl(random.float(), .55, .6));
-        for (let m = 0; m < 2; ++m)
+        for (let m = 0; m < (landing ? 1 : 2); ++m)
         {
             const mx = x + 4.4 + m * 1.2;
             box(mx, y + .14, .1, .5, hexColor('#cdb8a5'));
@@ -592,7 +634,7 @@ export function drawRoom(room, x, y, light)
     else if (room.type === 'lawFirm')
     {
         // bookshelves and a big desk
-        const books = isFarView() ? 11 : 22, bookW = 6.38 / books;
+        const books = 22, bookW = 6.38 / books;
         for (let s = 0; s < 3; ++s)
         {
             const sy = y + .72 + s * .6;
@@ -617,14 +659,6 @@ export function drawRoom(room, x, y, light)
 
     if (darkness)
         box(x, y, ROOM_W, h, new Color(.07, .09, .2, (effectsOn() ? .4 : .72) * darkness));
-
-    // the tenant's name once there are enough pixels for it, hovering shows it at any size
-    if (cameraScale > 23)
-    {
-        if (room.type === 'cafe')
-            box(x + 2.3, y + 2.4, 2.4, .36, hexColor('#f4f1ea')); // clear of the awning
-        drawText(room.name, vec2(x + ROOM_W / 2, y + 2.57), .4, hexColor(room.type === 'penthouse' || room.type === 'lawFirm' || darkness ? '#f0e6d0' : '#2b2733'));
-    }
 
     // a mark over a room whose people are upset
     if (room.reviews >= 3 && room.starSum / room.reviews < 2.5)
