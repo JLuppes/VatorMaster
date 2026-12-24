@@ -5,7 +5,7 @@
     headless tests never set it.
 */
 
-import { clamp, Color, lerp, lightSystem, percent, WHITE } from 'littlejsengine';
+import { clamp, Color, lerp, lightSystem, percent, PI, vec2, WHITE } from 'littlejsengine';
 import { run } from './state.js';
 import { hexColor } from './draw.js';
 
@@ -50,6 +50,13 @@ export const nightAmount = (hour)=> hour < 12 ? percent(hour, 7.5, 5.5) : percen
 // 0 with every lamp off, 1 with them all lit, a little ahead of the dark
 const lampAmount = (hour)=> hour < 12 ? percent(hour, 8, 6.5) : percent(hour, 17, 18.7);
 
+// where the sun is in the view, from 0 to 1 each way, after dark the moon takes its place on its own arc
+export function sunPosition(hour)
+{
+    const t = nightAmount(hour) > .5 ? percent(hour, 18.5, 27) : percent(hour, 5.5, 19.6);
+    return vec2(lerp(.04, .72, t), .28 + .56 * Math.sin(t * PI));
+}
+
 // every fourth day is wet, starting with the third
 const isRaining = ()=> run.day % 4 === 3;
 
@@ -75,6 +82,9 @@ export function updateMood(hour)
 
 // false on a slow computer with the effects turned off, see setEffects
 export const effectsOn = ()=> !!lightSystem?.enabled;
+
+// canvas pixels to a CSS pixel, without the effects a sharp screen gets fewer to fill
+export const effectsPixelRatio = (on, deviceRatio)=> Math.min(deviceRatio, on ? 2 : 1);
 
 export const NIGHT_LIGHT = new Color(.34, .38, .62);
 const outdoorColors = new Map;

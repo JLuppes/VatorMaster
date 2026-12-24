@@ -1,21 +1,22 @@
 /*
     Vator Master - the atmosphere
     Puts the world's layers in order and sets their mood: the sky shader, and the light system
-    and bloom that take over as the sun goes down. Nothing here changes how the game plays, and
-    the headless tests run without it.
+    and bloom that take over as the sun goes down. With the effects off the sky is a plain fade
+    with a sun or moon. Nothing here changes how the game plays, and the headless tests run
+    without it.
 */
 
 import {
-    cameraPos, drawTile, getCameraSize, lerp, lightSystem, LightSystemPlugin, particleEffect,
-    percent, PI, postProcess, postProcessEffects, postProcessGlow, PostProcessPlugin,
-    postProcessVignette, rand, setShader, Shader, vec2, WHITE,
+    cameraPos, Color, drawRect, drawTile, getCameraSize, lerp, lightSystem, LightSystemPlugin,
+    particleEffect, postProcess, postProcessEffects, postProcessGlow, PostProcessPlugin,
+    postProcessVignette, rand, setCanvasPixelRatio, setShader, Shader, vec2, WHITE,
 } from 'littlejsengine';
 import { building, icons } from './state.js';
 import { floorY } from './building.js';
 import { createSkyline, createStreetLamps, drawStreet, lamps, lightStreet } from './city.js';
 import { currentHour } from './clock.js';
 import { WorldLayer } from './draw.js';
-import { effectsOn, mood, updateMood } from './sky.js';
+import { effectsOn, effectsPixelRatio, mood, sunPosition, updateMood } from './sky.js';
 import { drawTower, lightTower } from './towerView.js';
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -44,10 +45,12 @@ export function createAtmosphere(drawOverlay)
     applyMood();
 }
 
-// effects can be turned off for slow computers
+// Effects can be turned off for slow computers. That drops the lights, the bloom and the sky shader,
+// and draws a sharp screen at one canvas pixel to a CSS pixel. The menu calls this at startup too.
 export function setEffects(on)
 {
     lightSystem.enabled = postProcess.enabled = on;
+    setCanvasPixelRatio(effectsPixelRatio(on, devicePixelRatio));
 }
 
 // called once a frame, before anything draws
@@ -116,21 +119,36 @@ void mainImage(out vec4 c, vec2 uv)
 function drawSky()
 {
     const view = getCameraSize().scale(1.05), {sky, night, rain, hour} = mood;
-    if (skyShader)
+    const sun = sunPosition(hour), cover = rain ? .9 : 0;
+    if (!effectsOn())
     {
-        // after dark the moon takes the sun's place, on its own arc
-        const t = night > .5 ? percent(hour, 18.5, 27) : percent(hour, 5.5, 19.6);
-        skyShader.setUniform('zenith', sky.top);
-        skyShader.setUniform('horizon', sky.low);
-        skyShader.setUniform('sceneLight', effectsOn() ? sky.light : WHITE);
-        skyShader.setUniform('sun', vec2(lerp(.04, .72, t), .28 + .56 * Math.sin(t * PI)));
-        skyShader.setUniform('night', night);
-        skyShader.setUniform('cover', rain ? .9 : 0);
-        skyShader.setUniform('aspect', view.x / view.y);
-        setShader(skyShader);
-        drawTile(cameraPos, view, icons.circle);
-        setShader();
+        drawFlatSky(view, sun, cover);
+        return;
     }
+    skyShader.setUniform('zenith', sky.top);
+    skyShader.setUniform('horizon', sky.low);
+    skyShader.setUniform('sceneLight', sky.light);
+    skyShader.setUniform('sun', sun);
+    skyShader.setUniform('night', night);
+    skyShader.setUniform('cover', cover);
+    skyShader.setUniform('aspect', view.x / view.y);
+    setShader(skyShader);
+    drawTile(cameraPos, view, icons.circle);
+    setShader();
+}
+
+// the shader's sky without its clouds and stars, from a few plain sprites
+function drawFlatSky(view, sun, cover)
+{
+    const {sky, night} = mood;
+    drawRect(cameraPos, view, sky.low);
+    drawTile(cameraPos, view, icons.fade, sky.top);
+
+    const pos = cameraPos.add(sun.subtract(vec2(.5)).multiply(view));
+    const color = new Color(1, .93, .74).lerp(new Color(.93, .95, 1), night);
+    // the halo is paler than the sun, whose yellow would turn a blue sky gray
+    drawTile(pos, vec2(view.y * .8), icons.glow, color.lerp(WHITE, .6).scale(1, lerp(.38, .16, night) * (1 - cover * .8)));
+    drawTile(pos, vec2(view.y * .065), icons.circle, color.scale(1, 1 - cover));
 }
 
 ///////////////////////////////////////////////////////////////////////////////
