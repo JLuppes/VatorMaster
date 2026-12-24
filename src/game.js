@@ -22,12 +22,12 @@ import { applyPendingConstruction, rebuildCabs } from './cabs.js';
 import { cameraInput, resetView, updateCamera } from './camera.js';
 import { clock, currentHour, setGameSpeed } from './clock.js';
 import { hint } from './hint.js';
-import { drawHud, drawTooltip } from './hud.js';
+import { drawHud, drawTooltip, hudTouch } from './hud.js';
 import { createMenus } from './menuSetup.js';
 import { Person, spawnPeople } from './people.js';
 import { drawPhone } from './phone.js';
 import { phone, phoneInput } from './phoneState.js';
-import { clearFrame, dropGesture, gesture, initPointer, secondsNow, trackHold } from './pointer.js';
+import { clearFrame, dropGesture, gesture, initPointer, secondsNow, touchMode, trackHold } from './pointer.js';
 import { applyScenario, makeDayReport, newRun, resetDayStats, submitReview } from './progress.js';
 import { clearSavedRun, getSavedRun, restoreRun, saveRun } from './savedRun.js';
 import { effectsPixelRatio } from './sky.js';
@@ -71,7 +71,7 @@ export function continueRun(saved = getSavedRun())
 function beginPlay()
 {
     hint.boarded = hint.shopOpened = false;
-    resetView();
+    resetView(touchMode);
     startDay();
     setPlaying(true);
 }
@@ -152,6 +152,7 @@ export function backToAttract()
     rebuildCabs();
     setGameState('title');
     setGameSpeed(1);
+    touchMode && resetView(); // a phone's run is nearly always zoomed in
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -254,6 +255,7 @@ export function gameUpdatePost()
     }
 
     trackHold(gesture, secondsNow());
+    hudTouch();
     phoneInput();
     towerInput();
     cameraInput();
@@ -289,7 +291,8 @@ export function gameRender()
 
 export function gameRenderPost()
 {
-    drawTooltip();
+    touchMode || drawTooltip();
     drawHud();
+    touchMode && drawTooltip(); // over the hint, as it sits higher than the finger
     drawPhone(startNextDay);
 }

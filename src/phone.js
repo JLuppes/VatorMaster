@@ -11,7 +11,7 @@ import { gameSpeed, gameState, run, sfx } from './state.js';
 import { ratingFloorForDay, UPGRADES } from './constants.js';
 import { setGameSpeed } from './clock.js';
 import { markShopOpened } from './hint.js';
-import { phone, PHONE_W, phoneLayout, phoneShows, phoneTakeClick } from './phoneState.js';
+import { phone, PHONE_W, phoneLayout, phoneShows, phoneTakeClick, uiSizes } from './phoneState.js';
 import { drawControl, drawFeed, drawReport, drawShop } from './phoneTabs.js';
 import { uiButton, uiHover, uiRound, uiSegments, uiStars, uiTabIcon, uiText } from './phoneUi.js';
 import { upgradeBlocked, upgradeCost, upgradeVisible } from './progress.js';
@@ -27,14 +27,14 @@ export function drawPhone(openNextDay, ctx = mainContext)
     ctx.translate(phone.x, phone.y);
     ctx.scale(phone.s, phone.s);
 
-    const W = PHONE_W, H = phone.h;
+    const W = PHONE_W, H = phone.h, sizes = uiSizes(), {speed} = sizes;
 
     // case and screen, the screen warms for a moment when a VIP review comes in
     uiRound(ctx, 0, 0, W, H, 26, UI.body, UI.line, 1.5);
     uiRound(ctx, 6, 6, W - 12, H - 12, 20, phone.flash > 0 ? mixHex(phone.flash) : UI.screen);
 
     uiText(ctx, 'UpRate', 20, 25, 17, UI.gold, 'left', 'bold');
-    const picked = uiSegments(ctx, W - 148, 13, 130, 24, ['pause', '1x', '2x', '3x'], gameSpeed);
+    const picked = uiSegments(ctx, speed.x, speed.y, speed.w, speed.h, ['pause', '1x', '2x', '3x'], gameSpeed, true, speed.reach);
     picked >= 0 && setGameSpeed(picked);
 
     // the two numbers a run lives by: the rating and the money
@@ -56,7 +56,7 @@ export function drawPhone(openNextDay, ctx = mainContext)
         phone.tab = 'report';
 
     // the night's big button sits above the tabs
-    const nightBar = gameState === 'night' ? 56 : 0;
+    const nightBar = gameState === 'night' ? sizes.night + 16 : 0;
     const contentTop = 94, contentBottom = tabsY - nightBar;
     drawTabContent(ctx, contentTop, contentBottom, W);
     uiRound(ctx, 6, contentTop - 1, W - 12, 1, 0, UI.line);
@@ -65,7 +65,7 @@ export function drawPhone(openNextDay, ctx = mainContext)
     if (nightBar)
     {
         const fired = run.report && run.report.fired;
-        if (uiButton(ctx, 14, contentBottom + 10, W - 28, 40, `OPEN DAY ${run.day + 1}`, {size: 16, enabled: !fired}))
+        if (uiButton(ctx, 14, contentBottom + 10, W - 28, sizes.night, `OPEN DAY ${run.day + 1}`, {size: 16, enabled: !fired}))
             openNextDay();
     }
 
@@ -84,7 +84,7 @@ export function drawPhone(openNextDay, ctx = mainContext)
         if (badge && !on)
         {
             uiRound(ctx, middle + 7, tabsY + 7, badge > 9 ? 22 : 16, 16, 8, UI.alert);
-            uiText(ctx, badge > 99 ? '99' : '' + badge, middle + (badge > 9 ? 18 : 15), tabsY + 15.5, 10.5, '#fff', 'center', 'bold');
+            uiText(ctx, badge > 99 ? '99' : '' + badge, middle + (badge > 9 ? 18 : 15), tabsY + 15.5, sizes.small, '#fff', 'center', 'bold');
         }
         if (phoneTakeClick(x, tabsY + 2, tabW, 52))
         {

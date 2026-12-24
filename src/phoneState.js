@@ -9,6 +9,7 @@ import {
 } from 'littlejsengine';
 import { gameState } from './state.js';
 import { gesture, touchMode } from './pointer.js';
+import { MOUSE_SIZES, TOUCH_SIZES } from './theme.js';
 
 export const PHONE_W = 300;
 
@@ -26,8 +27,11 @@ export const phone =
 
 export function phoneLayout()
 {
-    phone.s = clamp(mainCanvasSize.y / 700, .62, 1.5);
-    phone.s = min(phone.s, mainCanvasSize.x * .36 / PHONE_W);
+    const {x: width, y: height} = mainCanvasSize;
+    if (touchMode && height < 520)
+        phone.s = min(clamp(height / 360, .9, 1.15), width * .42 / PHONE_W); // a phone on its side has no height to spare
+    else
+        phone.s = min(clamp(height / 700, .62, 1.5), width * .36 / PHONE_W);
     phone.h = (mainCanvasSize.y - 16) / phone.s;
     phone.x = mainCanvasSize.x - PHONE_W * phone.s - 8;
     phone.y = 8;
@@ -36,6 +40,7 @@ export function phoneLayout()
 // the title screen has the whole window to itself
 export const phoneShows = ()=> gameState !== 'title';
 export const phoneScreenWidth = ()=> phoneShows() ? PHONE_W * phone.s + 16 : 0;
+export const uiSizes = ()=> touchMode ? TOUCH_SIZES : MOUSE_SIZES;
 export const onPhone = (pos)=> phoneShows() && pos.x >= phone.x - 4;
 export const mouseOverPhone = ()=> mousePosScreen.x >= phone.x - 4;
 

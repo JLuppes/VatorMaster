@@ -129,6 +129,9 @@ export function setTouchMode(on)
     touchMode = on;
 }
 
+// a phone, by its short side, and not a tablet, which is roomy enough either way up
+export const isPhone = ()=> handheld && Math.min(screen.width, screen.height) < 600;
+
 export function initPointer()
 {
     // a laptop's main pointer is its mouse or trackpad, even with a touch screen

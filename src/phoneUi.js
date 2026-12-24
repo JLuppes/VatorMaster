@@ -156,7 +156,8 @@ export function uiButton(ctx, x, y, w, h, label, {enabled = true, size = 13, pro
 }
 
 // a row of buttons with one chosen, returns the index if a different one was clicked
-export function uiSegments(ctx, x, y, w, h, labels, current, enabled = true)
+// reach is how far above and below the row a click still counts
+export function uiSegments(ctx, x, y, w, h, labels, current, enabled = true, reach = 0)
 {
     const each = w / labels.length;
     uiRound(ctx, x, y, w, h, RADIUS.control, UI.body);
@@ -177,7 +178,7 @@ export function uiSegments(ctx, x, y, w, h, labels, current, enabled = true)
         }
         else
             uiText(ctx, label, bx + each / 2, y + h / 2 + 1, 11, color, 'center', 'bold');
-        if (enabled && !on && phoneTakeClick(bx, y, each, h))
+        if (enabled && !on && phoneTakeClick(bx, y - reach, each, h + reach * 2))
         {
             picked = i;
             sfx.click.play(undefined, .4);

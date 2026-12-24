@@ -5,10 +5,13 @@
 */
 
 import { abs, clamp, max } from 'littlejsengine';
-import { cabs, gameState, run, stats, upgradeLevel } from './state.js';
+import {
+    cabs, gameState, run, selectedCab, setSelectedCab, sfx, stats, upgradeLevel,
+} from './state.js';
 import {
     CAB_COLORS, MAX_STRIKES, POLICIES, POLICY_SWITCH_COST, UPGRADE_CATS, UPGRADES,
 } from './constants.js';
+import { phoneTakeClick, uiSizes } from './phoneState.js';
 import {
     uiButton, uiCard, uiHeading, uiParagraph, uiRound, uiSegments, uiStars, uiText, uiWrap,
 } from './phoneUi.js';
@@ -16,6 +19,7 @@ import {
     buyUpgrade, computeStats, currentPolicy, pendingCount, upgradeBlocked, upgradeCost,
     upgradeNextLevel, upgradeVisible,
 } from './progress.js';
+import { touchMode } from './pointer.js';
 import { RADIUS, UI } from './theme.js';
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -69,7 +73,7 @@ export function drawFeed(ctx, y, W, top, bottom)
             if (review.vip)
             {
                 uiRound(ctx, textX + nameW + 5, rowY + 8, 26, 14, RADIUS.chip, UI.gold);
-                uiText(ctx, 'VIP', textX + nameW + 18, rowY + 15.5, 10, UI.onGold, 'center', 'bold');
+                uiText(ctx, 'VIP', textX + nameW + 18, rowY + 15.5, uiSizes().chip, UI.onGold, 'center', 'bold');
             }
             uiStars(ctx, W - 126, rowY + 14, 11.5, review.stars);
             uiText(ctx, `$${review.pay || 0}`, W - 23, rowY + 15, 12.5, review.pay ? UI.good : UI.bad, 'right', 'bold');
@@ -85,7 +89,7 @@ export function drawFeed(ctx, y, W, top, bottom)
 
 export function drawShop(ctx, y, W, top, bottom)
 {
-    const buttonW = 84, buttonX = W - 24 - buttonW;
+    const buttonW = 84, buttonX = W - 24 - buttonW, sizes = uiSizes();
     let rowY = y;
     for (const cat of UPGRADE_CATS)
     {
@@ -99,7 +103,7 @@ export function drawShop(ctx, y, W, top, bottom)
         {
             const level = upgradeNextLevel(up), cost = upgradeCost(up), blocked = upgradeBlocked(up);
             const descLines = uiWrap(ctx, level.desc, buttonX - 34, 11.5);
-            const rowH = max(60, 40 + descLines.length * 14);
+            const rowH = max(sizes.shopRow, 40 + descLines.length * 14);
             if (rowY + rowH > top && rowY < bottom)
             {
                 uiCard(ctx, rowY, rowH - 6);
@@ -107,17 +111,17 @@ export function drawShop(ctx, y, W, top, bottom)
                 descLines.forEach((line, i)=> uiText(ctx, line, 24, rowY + 33 + i * 14, 11.5, UI.soft));
 
                 const afford = run.money >= cost;
-                if (uiButton(ctx, buttonX, rowY + 8, buttonW, 28, blocked || `$${cost.toLocaleString()}`,
+                if (uiButton(ctx, buttonX, rowY + 8, buttonW, sizes.buy, blocked || `$${cost.toLocaleString()}`,
                     {enabled: afford && !blocked, size: blocked ? 11 : 14, progress: blocked ? 0 : clamp(run.money / cost)}))
                     buyUpgrade(up);
 
                 // under the price: levels owned, or when the builders come
                 const waiting = pendingCount(up.id);
                 if (up.repeat && gameState !== 'night' && (waiting || !blocked))
-                    uiText(ctx, waiting ? `${waiting} tonight` : 'built tonight', buttonX + buttonW / 2, rowY + 45, 11, waiting ? UI.good : UI.faint, 'center');
+                    uiText(ctx, waiting ? `${waiting} tonight` : 'built tonight', buttonX + buttonW / 2, rowY + sizes.buyNote, 11, waiting ? UI.good : UI.faint, 'center');
                 else if (!up.repeat && up.levels.length > 1)
                     up.levels.forEach((_, i)=>
-                        uiRound(ctx, buttonX + buttonW / 2 + (i - up.levels.length / 2) * 13 + 1, rowY + 43, 11, 4, 2, i < upgradeLevel(up.id) ? UI.gold : UI.line));
+                        uiRound(ctx, buttonX + buttonW / 2 + (i - up.levels.length / 2) * 13 + 1, rowY + sizes.buyNote - 2, 11, 4, 2, i < upgradeLevel(up.id) ? UI.gold : UI.line));
             }
             rowY += rowH;
         }
@@ -131,6 +135,7 @@ export function drawShop(ctx, y, W, top, bottom)
 
 export function drawControl(ctx, y, W)
 {
+    const sizes = uiSizes();
     let rowY = y;
     const section = (label)=>
     {
@@ -141,23 +146,26 @@ export function drawControl(ctx, y, W)
     section('CABS');
     for (const cab of cabs)
     {
-        uiCard(ctx, rowY, stats.tuning ? 66 : 38);
-        uiRound(ctx, 22, rowY + 8, 22, 22, RADIUS.control - 2, CAB_COLORS[cab.index % CAB_COLORS.length]);
-        uiText(ctx, cab.letter, 33, rowY + 20, 14, UI.onGold, 'center', 'bold');
+        const modeH = sizes.row + 14, cardH = modeH + (stats.tuning ? sizes.zoneRow + 6 : 0);
+        uiCard(ctx, rowY, cardH);
+        const chipH = sizes.row - 2;
+        uiRound(ctx, 22, rowY + 8, 22, chipH, RADIUS.control - 2, CAB_COLORS[cab.index % CAB_COLORS.length]);
+        uiText(ctx, cab.letter, 33, rowY + 9 + chipH / 2, 14, UI.onGold, 'center', 'bold');
+        touchMode && chooseCab(ctx, cab, rowY, modeH);
 
         const modes = ['manual', 'auto'];
-        const picked = uiSegments(ctx, 52, rowY + 7, W - 76, 24, ['Manual', stats.dispatch ? 'Auto' : 'Auto (locked)'], modes.indexOf(cab.config.mode), stats.dispatch);
+        const picked = uiSegments(ctx, 52, rowY + 7, W - 76, sizes.row, ['Manual', stats.dispatch ? 'Auto' : 'Auto (locked)'], modes.indexOf(cab.config.mode), stats.dispatch);
         if (picked >= 0)
             cab.config.mode = modes[picked];
         if (stats.tuning)
         {
-            uiText(ctx, 'Zone', 24, rowY + 50, 11, UI.faint);
+            uiText(ctx, 'Zone', 24, rowY + modeH + 1 + sizes.zoneRow / 2, 11, UI.faint);
             const zones = ['all', 'low', 'high'];
-            const zone = uiSegments(ctx, 62, rowY + 38, W - 86, 22, ['All', 'Low', 'High'], zones.indexOf(cab.config.zone));
+            const zone = uiSegments(ctx, 62, rowY + modeH, W - 86, sizes.zoneRow, ['All', 'Low', 'High'], zones.indexOf(cab.config.zone));
             if (zone >= 0)
                 cab.config.zone = zones[zone];
         }
-        rowY += stats.tuning ? 72 : 44;
+        rowY += cardH + 6;
     }
     if (!stats.dispatch)
     {
@@ -171,9 +179,9 @@ export function drawControl(ctx, y, W)
         const tuningRow = (label, options, current, apply)=>
         {
             uiText(ctx, label, 18, rowY + 9, 12, UI.text);
-            const picked = uiSegments(ctx, 14, rowY + 20, W - 28, 24, options, current);
+            const picked = uiSegments(ctx, 14, rowY + 20, W - 28, sizes.row, options, current);
             picked >= 0 && apply(picked);
-            rowY += 52;
+            rowY += sizes.row + 28;
         };
         tuningRow('Call priority', ['Nearest', 'Longest wait', 'VIP first'], run.priority, (i)=> run.priority = i);
         tuningRow('Idle cabs park at', ['Stay put', 'Lobby', 'Middle'], run.parking, (i)=> run.parking = i);
@@ -191,17 +199,29 @@ export function drawControl(ctx, y, W)
         rowY += uiParagraph(ctx, 'No high-value tenants yet. Once they move in you can choose who this building is really for.', 20, rowY + 6, W - 40, 11.5, UI.faint) + 6;
     else
     {
-        const picked = uiSegments(ctx, 14, rowY, W - 28, 26, POLICIES.map(p=> p.name), run.policy, run.money >= POLICY_SWITCH_COST);
+        const picked = uiSegments(ctx, 14, rowY, W - 28, sizes.policyRow, POLICIES.map(p=> p.name), run.policy, run.money >= POLICY_SWITCH_COST);
         if (picked >= 0)
         {
             run.money -= POLICY_SWITCH_COST;
             run.policy = picked;
         }
-        rowY += 34;
+        rowY += sizes.policyRow + 8;
         rowY += uiParagraph(ctx, policy.desc, 20, rowY + 6, W - 40, 11.5, UI.soft);
-        rowY += uiParagraph(ctx, `Switching costs $${POLICY_SWITCH_COST}.`, 20, rowY + 10, W - 40, 10.5, UI.faint) + 8;
+        rowY += uiParagraph(ctx, `Switching costs $${POLICY_SWITCH_COST}.`, 20, rowY + 10, W - 40, sizes.small, UI.faint) + 8;
     }
     return rowY - y;
+}
+
+// Tapping a cab's letter picks it, and a tap on a room sends it. The mouse has the Tab key and the highlight for that.
+function chooseCab(ctx, cab, y, h)
+{
+    if (cab.index === selectedCab)
+        uiRound(ctx, 20, y + 6, 26, h - 12, RADIUS.control, undefined, UI.text, 2);
+    if (phoneTakeClick(14, y, 37, h))
+    {
+        setSelectedCab(cab.index);
+        sfx.click.play(undefined, .4);
+    }
 }
 
 ///////////////////////////////////////////////////////////////////////////////

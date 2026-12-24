@@ -16,11 +16,37 @@ import { HUD_H } from './theme.js';
 // camera state: the fit to the tower, eased, plus the player's zoom and pan
 let fitScale = 20, fitPos = vec2(0, 10), viewZoom = 1, viewPan = vec2();
 let dragLast;
+let fitGoal = 20;           // the scale the fit eases to
+let openClose = false;      // start zoomed in, once the fit is known
 
-export function resetView()
+const TOUCH_SCALE = 14.5;   // pixels to a unit that a finger needs, a floor is then 43 tall and a lane 30 wide
+const STREET_SHOWN = 1.6;   // units of street left under the lobby when a phone starts zoomed in
+
+// close starts a tower that is small on screen zoomed in at its lobby
+export function resetView(close = false)
 {
     viewZoom = 1;
     viewPan = vec2();
+    openClose = close;
+}
+
+// too tall a tower for a small screen starts at its lobby, at a size that a finger can hit
+function openAtLobby(scale, pos, center, bottom)
+{
+    if (scale >= TOUCH_SCALE)
+        return;
+    viewZoom = min(TOUCH_SCALE / scale, 5);
+    const shrink = 1 / viewZoom;
+    viewPan = vec2((pos.x - center.x) * (shrink - 1), (pos.y - bottom) * shrink - STREET_SHOWN - pos.y);
+}
+
+// a tower that grew, or a screen that turned, leaves a zoomed view where the player put it
+function keepView(scale, pos)
+{
+    viewPan = viewPan.add(fitPos).subtract(pos);
+    viewZoom = clamp(fitScale * viewZoom / scale, 1, 5);
+    fitScale = scale;
+    fitPos = pos;
 }
 
 // move the view by a distance on screen, so the world follows the hand
@@ -88,6 +114,12 @@ export function updateCamera()
     // the engine works out the fit, then the view eases to it
     cameraFit(center, size, 0, {left: menuSpace, right: phoneScreenWidth(), top: hudSpace});
     const targetScale = min(cameraScale, 46), targetPos = cameraPos.copy();
+    if (openClose)
+        openAtLobby(targetScale, targetPos, center, bottom);
+    else if (touchMode && viewZoom > 1 && targetScale !== fitGoal)
+        keepView(targetScale, targetPos.copy());
+    openClose = false;
+    fitGoal = targetScale;
     fitScale = lerp(fitScale, targetScale, .06);
     fitPos = fitPos.lerp(targetPos, .06);
 

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { constants, drawPhoneTexts, game, LJS, phone, quietRandom, state } from './helpers.mjs';
+import { addFloors } from '../src/building.js';
 import { cameraInput, resetView, updateCamera } from '../src/camera.js';
 import { phoneInput, phoneLayout } from '../src/phoneState.js';
 import { clearFrame, dropGesture, gesture, newGesture, setTouchMode, trackHold, trackTouch } from '../src/pointer.js';
@@ -34,16 +35,20 @@ function play(...events)
     }
 }
 
+function settleCamera()
+{
+    for (let i = 0; i < 300; ++i)
+        updateCamera();
+}
+
 // a tower with a finger on it, and where the first cab's lane is on screen at a floor
 function startTouch(scenario = constants.SCENARIOS[0])
 {
     LJS.mainCanvasSize.set(844, 390);
-    game.startRun(scenario);
     setTouchMode(true);
     phoneLayout();
-    resetView();
-    for (let i = 0; i < 300; ++i)
-        updateCamera();
+    game.startRun(scenario);
+    settleCamera();
     return (floor) => LJS.worldToScreen(vec2(state.cabs[0].pos.x, floor * constants.FLOOR_H + 1));
 }
 
@@ -119,7 +124,10 @@ test('holding, dragging and pinching never send a cab', () =>
 
 test('a pinch zooms about the point between the fingers, and stops at the whole tower', () =>
 {
-    const at = startTouch(), scale = LJS.cameraScale, high = at(4), low = at(2), middle = high.lerp(low, .5);
+    const at = startTouch();
+    resetView(); // the whole tower
+    settleCamera();
+    const scale = LJS.cameraScale, high = at(4), low = at(2), middle = high.lerp(low, .5);
     const world = LJS.screenToWorld(middle), apart = (k) => [high, low].map((p) => middle.add(p.subtract(middle).scale(k)));
     play(['start', 0, high], ['start', .05, high, low], ['move', .1, ...apart(2)]);
     updateCamera();
@@ -157,4 +165,53 @@ test('a finger does nothing while the mouse is in use', () =>
     setTouchMode(false);
     play(['start', 0, at(3)], ['end', .1]);
     assert.deepEqual(state.cabs[0].stops, []);
+});
+
+test('a tall tower starts at its lobby, at a size a finger can hit', () =>
+{
+    for (const scenario of constants.SCENARIOS)
+    {
+        startTouch(scenario);
+        const lobby = LJS.worldToScreen(vec2(0, 0)).y;
+        assert.ok(LJS.cameraScale > 14, `${scenario.name} starts at ${LJS.cameraScale}`);
+        assert.ok(lobby > 300 && lobby < 390, `the lobby of ${scenario.name} is at ${lobby}`);
+    }
+});
+
+test('a zoomed view stays where it is when the tower grows', () =>
+{
+    startTouch();
+    const scale = LJS.cameraScale, lobby = LJS.worldToScreen(vec2(0, 0));
+    addFloors(3);
+    settleCamera();
+    assert.ok(Math.abs(LJS.cameraScale - scale) < .01);
+    assert.ok(LJS.worldToScreen(vec2(0, 0)).distance(lobby) < .5);
+});
+
+test('the phone is bigger for a finger on a small screen, and the same for a mouse', () =>
+{
+    const scale = (touch, width, height) =>
+    {
+        setTouchMode(touch);
+        LJS.mainCanvasSize.set(width, height);
+        phoneLayout();
+        return +phone.s.toFixed(3);
+    };
+    assert.deepEqual([scale(false, 667, 375), scale(true, 667, 375)], [.62, .934]);
+    assert.deepEqual([scale(false, 844, 390), scale(true, 844, 390)], [.62, 1.083]);
+    for (const [width, height] of [[768, 1024], [1024, 768], [1280, 720]])
+        assert.equal(scale(true, width, height), scale(false, width, height));
+});
+
+test('a tap on a cab\'s letter picks the cab that a tap on a room sends', () =>
+{
+    startTouch(constants.SCENARIOS[1]);
+    phone.tab = 'control';
+    const { x, y } = drawPhoneTexts().find(({ text }) => text === 'B');
+    play(['start', 0, vec2(phone.x + x * phone.s, phone.y + y * phone.s)], ['end', .1]);
+    drawPhoneTexts();
+    assert.equal(state.selectedCab, 1);
+    const room = LJS.worldToScreen(vec2(state.building.left + 2, 4 * constants.FLOOR_H + 1));
+    play(['start', 1, room], ['end', 1.1]);
+    assert.deepEqual(state.cabs.map((cab) => cab.stops), [[], [4]]);
 });

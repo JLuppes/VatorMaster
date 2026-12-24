@@ -11,14 +11,40 @@ import { CAB_H, DAY_END_HOUR, DAY_START_HOUR, RUSH_HOURS, TENANT_TYPES } from '.
 import { floorLabel, roomColumns } from './building.js';
 import { currentHour, formatClock, rushLabel } from './clock.js';
 import { currentHint } from './hint.js';
-import { mouseOverPhone, phone, phoneScreenWidth } from './phoneState.js';
+import { mouseOverPhone, onPhone, phone, phoneScreenWidth } from './phoneState.js';
 import { gesture, touchMode } from './pointer.js';
 import { uiHeading, uiRound, uiText, uiWrap } from './phoneUi.js';
 import { mouseTarget } from './towerInput.js';
-import { HUD_H, HUD_W, RADIUS, UI, UI_FONT } from './theme.js';
-import { isPlaying } from './lib/menus.js';
+import { HUD_H, HUD_W, MENU_BUTTON, RADIUS, UI, UI_FONT } from './theme.js';
+import { isPlaying, playMenuSound, showMenu } from './lib/menus.js';
 
 const FINGER_GAP = 60; // pixels between a finger and the note about what is under it
+
+// the clock moves over for the menu button, which a keyboard has Esc for
+const clockX = ()=> touchMode ? MENU_BUTTON.x + MENU_BUTTON.w + 6 : 10;
+
+function drawMenuButton(ctx)
+{
+    const {x, y, w, h} = MENU_BUTTON;
+    uiRound(ctx, x, y, w, h, RADIUS.card, UI.overlay);
+    for (const line of [-8, 0, 8])
+        uiRound(ctx, x + w / 2 - 10, y + h / 2 + line - 1.5, 20, 3, 1.5, UI.text);
+}
+
+// called before the tower reads the tap, as the clock and the menu button can be over it
+export function hudTouch()
+{
+    const {tap} = gesture;
+    if (!touchMode || !tap || onPhone(tap) || tap.y > (MENU_BUTTON.y + HUD_H + 4) * phone.s)
+        return;
+    if (tap.x < clockX() * phone.s)
+    {
+        playMenuSound('activate');
+        showMenu('pause');
+    }
+    if (tap.x < (clockX() + HUD_W) * phone.s)
+        gesture.tap = undefined;
+}
 
 export function drawHud()
 {
@@ -31,13 +57,14 @@ export function drawHud()
     ctx.scale(scale, scale);
 
     // the clock, top left over the sky
-    const panelW = min(width - 20, HUD_W);
-    uiRound(ctx, 10, 8, panelW, HUD_H, RADIUS.card, UI.overlay);
-    uiHeading(ctx, `DAY ${run.day}`, 24, 24, UI.gold);
-    uiText(ctx, formatClock(hour), 24, 45, 19, UI.text, 'left', 'bold');
+    const panelX = clockX(), panelW = min(width - panelX - 10, HUD_W);
+    touchMode && drawMenuButton(ctx);
+    uiRound(ctx, panelX, 8, panelW, HUD_H, RADIUS.card, UI.overlay);
+    uiHeading(ctx, `DAY ${run.day}`, panelX + 14, 24, UI.gold);
+    uiText(ctx, formatClock(hour), panelX + 14, 45, 19, UI.text, 'left', 'bold');
 
     const rush = rushLabel(hour), rushing = rush.includes('RUSH');
-    const barX = 126, barW = panelW - 130;
+    const barX = panelX + 116, barW = panelW - 130;
     uiHeading(ctx, rush, barX, 24, rushing ? UI.bad : UI.soft);
 
     // the day as a bar, with the rush hours marked and the part already gone filled in

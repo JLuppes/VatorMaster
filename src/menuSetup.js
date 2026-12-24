@@ -7,11 +7,12 @@ import { toggleFullscreen } from 'littlejsengine';
 import { SCENARIOS, START_TENANTS } from './constants.js';
 import { setEffects } from './atmosphere.js';
 import { levelPicture } from './levelCards.js';
+import { isPhone } from './pointer.js';
 import { getSavedRun } from './savedRun.js';
 import {
     clearSubmenuStack, createHelpMenu, createMenu, createOptionsMenu, createPauseMenu,
     createTitleMenu, getMenu, hideAllMenus, hideMenu, installAutoPause, popMenu, pushMenu,
-    quitToTitle, showConfirmDialog,
+    quitToTitle, setOrientationLock, showConfirmDialog,
 } from './lib/menus.js';
 
 // what the level picker shows, worked out from the level so it cannot go out of date
@@ -44,6 +45,10 @@ function refreshContinue()
 export function createMenus({startRun, continueRun, backToAttract})
 {
     installAutoPause();
+    isPhone() && setOrientationLock('landscape', {
+        title: 'Turn your phone sideways',
+        text:  'The tower and the UpRate app need the width.',
+    });
 
     createTitleMenu({
         title:      'VATOR MASTER',
