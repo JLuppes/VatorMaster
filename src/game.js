@@ -27,6 +27,7 @@ import { createMenus } from './menuSetup.js';
 import { Person, spawnPeople } from './people.js';
 import { drawPhone } from './phone.js';
 import { phone, phoneInput } from './phoneState.js';
+import { clearFrame, dropGesture, gesture, initPointer, secondsNow, trackHold } from './pointer.js';
 import { applyScenario, makeDayReport, newRun, resetDayStats, submitReview } from './progress.js';
 import { clearSavedRun, getSavedRun, restoreRun, saveRun } from './savedRun.js';
 import { effectsPixelRatio } from './sky.js';
@@ -158,6 +159,7 @@ export function backToAttract()
 
 export function gameInit()
 {
+    initPointer();
     setCanvasPixelRatio(effectsPixelRatio(true, devicePixelRatio));
     setDebugKey('Backquote');   // Esc is the pause menu, the debug overlay moves out of its way
     setFontDefault(UI_FONT);
@@ -246,11 +248,16 @@ export function gameUpdatePost()
     if (gameState === 'night')
         clock.night += timeDelta; // this runs on paused frames too, so the evening goes on behind a menu
     if (paused || !isPlaying())
+    {
+        dropGesture(gesture);
         return;
+    }
 
+    trackHold(gesture, secondsNow());
     phoneInput();
     towerInput();
     cameraInput();
+    clearFrame(gesture);
     bindPauseKey();
     if (keyWasPressed('Space') && gameState === 'day')
         setGameSpeed(gameSpeed ? 0 : 1);

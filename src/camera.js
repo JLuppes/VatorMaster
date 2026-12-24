@@ -5,11 +5,12 @@
 
 import {
     cameraFit, cameraPos, cameraScale, clamp, keyDirection, lerp, mainCanvasSize, min, mouseIsDown,
-    mousePos, mousePosScreen, mouseWheel, setCameraPos, setCameraScale, vec2,
+    mousePos, mousePosScreen, mouseWheel, screenToWorld, setCameraPos, setCameraScale, vec2,
 } from 'littlejsengine';
 import { building, gameState } from './state.js';
 import { floorY } from './building.js';
-import { mouseOverPhone, phone, phoneScreenWidth } from './phoneState.js';
+import { mouseOverPhone, onPhone, phone, phoneScreenWidth } from './phoneState.js';
+import { gesture, touchMode } from './pointer.js';
 import { HUD_H } from './theme.js';
 
 // camera state: the fit to the tower, eased, plus the player's zoom and pan
@@ -22,11 +23,36 @@ export function resetView()
     viewPan = vec2();
 }
 
+// move the view by a distance on screen, so the world follows the hand
+function panBy(pixels)
+{
+    viewPan = viewPan.subtract(pixels.scale(1 / cameraScale).multiply(vec2(1, -1)));
+}
+
+// a pinch zooms about the point between the fingers, which also carry the view with them
+function touchCamera()
+{
+    if (onPhone(gesture.from))
+        return;
+    if (gesture.zoom !== 1)
+    {
+        const zoom = clamp(viewZoom * gesture.zoom, 1, 5), middle = screenToWorld(gesture.pos);
+        viewPan = viewPan.add(middle.subtract(cameraPos).scale(1 - viewZoom / zoom));
+        viewZoom = zoom;
+    }
+    if (viewZoom > 1)
+        panBy(gesture.moved);
+    else
+        viewPan = vec2();
+}
+
 // called right after towerInput
 export function cameraInput()
 {
     // zoom at the mouse, and pan once zoomed in
-    if (mouseWheel && !mouseOverPhone())
+    if (touchMode)
+        touchCamera();
+    else if (mouseWheel && !mouseOverPhone())
     {
         const before = mousePos.copy();
         viewZoom = clamp(viewZoom * (mouseWheel < 0 ? 1.15 : 1 / 1.15), 1, 5);
@@ -41,7 +67,7 @@ export function cameraInput()
         if (mouseIsDown(2))
         {
             if (dragLast)
-                viewPan = viewPan.subtract(mousePosScreen.subtract(dragLast).scale(1 / cameraScale).multiply(vec2(1, -1)));
+                panBy(mousePosScreen.subtract(dragLast));
             dragLast = mousePosScreen.copy();
         }
         else

@@ -7,6 +7,7 @@
 
 import { clamp, PI } from 'littlejsengine';
 import { sfx } from './state.js';
+import { fingerRests, touchMode } from './pointer.js';
 import { phone, PHONE_W, phoneMouse, phoneTakeClick } from './phoneState.js';
 import { RADIUS, UI, UI_FONT } from './theme.js';
 
@@ -119,9 +120,11 @@ export function uiStars(ctx, x, y, size, value, onColor = UI.gold, offColor = UI
 ///////////////////////////////////////////////////////////////////////////////
 // Things to press
 
-// true if the mouse is on this part of the phone, and it is not scrolled out of sight
+// true if the mouse or a resting finger is on this part of the phone, and it is not scrolled out of sight
 export function uiHover(x, y, w, h)
 {
+    if (touchMode && !fingerRests())
+        return false;
     const m = phoneMouse(), clip = phone.clip;
     return m.x >= x && m.x <= x + w && m.y >= y && m.y <= y + h && (!clip || m.y >= clip.y && m.y <= clip.y + clip.h);
 }

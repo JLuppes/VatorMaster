@@ -4,7 +4,7 @@
 */
 
 import {
-    abs, mainCanvasSize, mainContext, min, mousePos, mousePosScreen, paused, percent, vec2,
+    abs, mainCanvasSize, mainContext, max, min, mousePos, mousePosScreen, paused, percent, vec2,
 } from 'littlejsengine';
 import { crowd, gameSpeed, gameState, run, stats } from './state.js';
 import { CAB_H, DAY_END_HOUR, DAY_START_HOUR, RUSH_HOURS, TENANT_TYPES } from './constants.js';
@@ -12,10 +12,13 @@ import { floorLabel, roomColumns } from './building.js';
 import { currentHour, formatClock, rushLabel } from './clock.js';
 import { currentHint } from './hint.js';
 import { mouseOverPhone, phone, phoneScreenWidth } from './phoneState.js';
+import { gesture, touchMode } from './pointer.js';
 import { uiHeading, uiRound, uiText, uiWrap } from './phoneUi.js';
 import { mouseTarget } from './towerInput.js';
 import { HUD_H, HUD_W, RADIUS, UI, UI_FONT } from './theme.js';
 import { isPlaying } from './lib/menus.js';
+
+const FINGER_GAP = 60; // pixels between a finger and the note about what is under it
 
 export function drawHud()
 {
@@ -71,7 +74,7 @@ export function drawHud()
 
 export function drawTooltip()
 {
-    if (paused || !isPlaying() || mouseOverPhone())
+    if (paused || !isPlaying() || mouseOverPhone() || touchMode && gesture.kind !== 'hold')
         return;
 
     // the nearest person under the mouse, or a cab's riders
@@ -124,8 +127,16 @@ export function drawTooltip()
     const titleW = ctx.measureText(title).width;
     ctx.font = `12px ${UI_FONT}`;
     const w = Math.max(titleW, ctx.measureText(detail).width) + 24, h = 42;
-    const x = min(mousePosScreen.x / scale + 14, (mainCanvasSize.x - phoneScreenWidth()) / scale - w - 4);
-    const y = min(mousePosScreen.y / scale + 14, mainCanvasSize.y / scale - h - 4);
+    let x = mousePosScreen.x / scale + 14, y = mousePosScreen.y / scale + 14;
+    if (touchMode)
+    {
+        // over the finger, or beside it near the top of the screen
+        const above = y - 14 - FINGER_GAP / scale - h, beside = above < 4;
+        x = max(4, x - 14 + (beside ? FINGER_GAP / scale : -w / 2));
+        y = max(4, above);
+    }
+    x = min(x, (mainCanvasSize.x - phoneScreenWidth()) / scale - w - 4);
+    y = min(y, mainCanvasSize.y / scale - h - 4);
     uiRound(ctx, x, y, w, h, RADIUS.control, UI.overlay);
     uiText(ctx, title, x + 12, y + 14, 13, UI.text, 'left', 'bold');
     uiText(ctx, detail, x + 12, y + 30, 12, UI.soft);

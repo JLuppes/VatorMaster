@@ -8,6 +8,7 @@ import {
     clamp, mainCanvasSize, max, min, mousePosScreen, mouseWasPressed, mouseWheel, timeDelta, vec2,
 } from 'littlejsengine';
 import { gameState } from './state.js';
+import { gesture, touchMode } from './pointer.js';
 
 export const PHONE_W = 300;
 
@@ -35,22 +36,43 @@ export function phoneLayout()
 // the title screen has the whole window to itself
 export const phoneShows = ()=> gameState !== 'title';
 export const phoneScreenWidth = ()=> phoneShows() ? PHONE_W * phone.s + 16 : 0;
+export const onPhone = (pos)=> phoneShows() && pos.x >= phone.x - 4;
 export const mouseOverPhone = ()=> mousePosScreen.x >= phone.x - 4;
 
-// mouse in phone units
-export const phoneMouse = ()=> vec2((mousePosScreen.x - phone.x) / phone.s, (mousePosScreen.y - phone.y) / phone.s);
+// a screen position in phone units
+const phonePoint = (pos)=> vec2((pos.x - phone.x) / phone.s, (pos.y - phone.y) / phone.s);
+export const phoneMouse = ()=> phonePoint(mousePosScreen);
 
 // called while the game updates, as clicks and the wheel only last for one update
 export function phoneInput()
 {
-    if (mouseWasPressed(0) && mouseOverPhone())
-        phone.click = phoneMouse();
-    if (mouseWheel && mouseOverPhone())
+    if (touchMode)
+        phoneTouch();
+    else
     {
-        const tab = phone.tab;
-        phone.scroll[tab] = max(0, phone.scroll[tab] + mouseWheel * 46);
+        if (mouseWasPressed(0) && mouseOverPhone())
+            phone.click = phoneMouse();
+        if (mouseWheel && mouseOverPhone())
+            scrollTab(mouseWheel * 46);
     }
     phone.flash = max(0, phone.flash - timeDelta * 2);
+}
+
+function scrollTab(amount)
+{
+    const tab = phone.tab;
+    phone.scroll[tab] = max(0, phone.scroll[tab] + amount);
+}
+
+// a slow press is still a press here, only a finger that moves scrolls
+function phoneTouch()
+{
+    if (!onPhone(gesture.from))
+        return;
+    if (gesture.tap)
+        phone.click = phonePoint(gesture.tap);
+    if (gesture.kind === 'drag')
+        scrollTab(-gesture.moved.y / phone.s);
 }
 
 export function phoneNotifyReview(review)
