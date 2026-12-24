@@ -8,14 +8,13 @@
 import { getSaveData, saveData } from './lib/menus.js';
 import { building, run } from './state.js';
 import {
-    MAX_FLOORS, MAX_LANES, MAX_STRIKES, POLICIES, SCENARIOS, TENANT_TYPES, UPGRADES,
+    MAX_FEED, MAX_FLOORS, MAX_LANES, MAX_SHAFTS, MAX_STRIKES, POLICIES, SCENARIOS, TENANT_TYPES,
+    UPGRADES,
 } from './constants.js';
 import { computeStats } from './progress.js';
 import { addRoomColumn, addShaftColumn, layoutBuilding } from './building.js';
 
 const SAVE_VERSION = 1;   // raise this when the format changes, older saves are then ignored
-const MAX_SHAFTS = 3;
-const MAX_FEED = 40;
 
 // the parts of the run that are kept as they are
 const RUN_KEYS = ['day', 'startDay', 'money', 'rating', 'strikes', 'levels', 'boughtCabs', 'boughtShafts',

@@ -5,18 +5,19 @@
 */
 
 import {
-    abs, clamp, Color, drawText, drawTile, EngineObject, hsl, lerp, max, min, PI, rand,
-    randInt, randPick, timeDelta, Timer, vec2,
+    abs, clamp, Color, drawRect, drawText, drawTile, EngineObject, hsl, lerp, max, min,
+    particleEffect, percent, PI, rand, randInt, randPick, time, timeDelta, Timer, vec2,
 } from 'littlejsengine';
-import { building, crowd, icons, run, stats } from './state.js';
+import { building, crowd, icons, run, sfx, stats } from './state.js';
 import {
     DAY_END_HOUR, DAY_SECONDS, DAY_START_HOUR, EARLY_DEMAND, FIRST_NAMES, FLOOR_H,
     LAST_INITIALS, ROOM_W, TENANT_TYPES, WALK_SPEED,
 } from './constants.js';
 import { currentPolicy, submitReview } from './progress.js';
-import { allRooms, box, floorLabel, floorY, hexColor, roomColumns } from './building.js';
+import { allRooms, floorLabel, floorY, roomColumns } from './building.js';
+import { box, hexColor, isFarView, isOnScreenBox, label } from './draw.js';
 
-export const SKIN_TONES = ['#f2cfb3', '#e0ac85', '#c68a5e', '#8d5a3a', '#5f3c26'];
+const SKIN_TONES = ['#f2cfb3', '#e0ac85', '#c68a5e', '#8d5a3a', '#5f3c26'];
 
 export class Person extends EngineObject
 {
@@ -148,7 +149,7 @@ export class Person extends EngineObject
         queue.splice(queue.indexOf(this), 1);
         this.state = 'quit';
         this.exitX = this.pos.x < (building.left + building.right) / 2 ? building.left + .6 : building.right - .6;
-        submitReview(this, true);
+        this.review(true);
     }
 
     // steps out of a cab onto the destination floor
@@ -157,7 +158,12 @@ export class Person extends EngineObject
         this.pos = vec2(x, floorY(this.dest));
         this.state = 'exit';
         this.cab = undefined;
-        submitReview(this, false);
+        this.review(false);
+    }
+
+    review(quit)
+    {
+        showReview(this, submitReview(this, quit), quit);
     }
 
     leaveTower()
@@ -169,25 +175,44 @@ export class Person extends EngineObject
     // the figure itself, feet at x, y
     drawFigure(x, y, alpha = 1)
     {
-        const swing = this.walking ? Math.sin(this.walkPhase) * .09 : 0;
+        const swing = this.walking ? Math.sin(this.walkPhase) * .1 : 0;
+        const bob = this.walking ? abs(Math.cos(this.walkPhase)) * .04 : 0;
         const color = (c)=> alpha < 1 ? c.scale(1, alpha) : c;
-        const outfit = color(this.outfit);
+        const waiting = this.state === 'queue', anger = waiting ? percent(this.waited / this.patience, .6, 1) : 0;
+        if (anger)
+            x += Math.sin(time * 26 + this.walkPhase) * .035 * anger;
+        const outfit = color(this.outfit), legs = color(hexColor(this.vip ? '#14141b' : '#2b2f3d'));
+
+        // a shadow at the feet and an edge lift people off the furniture, a light one while they wait
+        const edge = waiting ? new Color(1, .96, .86, .95) : new Color(.06, .07, .13, .5 * alpha);
+        drawTile(vec2(x, y + .02), vec2(.7, .14), icons.circle, new Color(.06, .07, .13, .5 * alpha));
+        y += bob;
+        drawTile(vec2(x, y + .66), vec2(.52, .74), icons.roundSquare, edge);
+        drawTile(vec2(x, y + 1.13), vec2(.48), icons.circle, edge);
 
         // legs
-        box(x - .14 + swing, y, .12, .42, color(this.vip ? hexColor('#1a1a22') : hexColor('#2f3340')));
-        box(x + .02 - swing, y, .12, .42, color(this.vip ? hexColor('#1a1a22') : hexColor('#2f3340')));
+        box(x - .15 + swing, y - bob, .13, .44, legs);
+        box(x + .02 - swing, y - bob, .13, .44, legs);
 
-        // body, and arms in step
-        box(x - .19, y + .4, .38, .52, outfit);
+        // body, and the near arm in step
+        drawTile(vec2(x, y + .66), vec2(.42, .62), icons.roundSquare, outfit);
         if (this.vip)
-            box(x - .04, y + .56, .08, .34, color(hexColor('#ffd166'))); // gold tie
-        box(x + this.facing * .14 - .05, y + .46 - swing * .3, .1, .4, outfit.scale(.82, 1));
+            box(x - .04, y + .52, .08, .38, color(hexColor('#ffd166'))); // gold tie
+        if (anger > .35)
+        {
+            // both arms up
+            const wave = Math.sin(time * 14 + this.walkPhase) * .06;
+            for (const side of [-1, 1])
+                drawRect(vec2(x + side * .27, y + 1.05), vec2(.1, .44), outfit.scale(.76, 1), side * (.45 + wave));
+        }
+        else
+            box(x + this.facing * .13 - .05, y + .46 - swing * .3, .1, .38, outfit.scale(.76, 1));
 
         // head and hair
-        drawTile(vec2(x, y + 1.1), vec2(.36), icons.circle, color(this.skin));
-        drawTile(vec2(x - this.facing * .02, y + 1.2), vec2(.36, .2), icons.circle, color(this.hair));
+        drawTile(vec2(x, y + 1.12), vec2(.38), icons.circle, color(this.skin).lerp(new Color(.93, .25, .16, alpha), anger * .75));
+        drawTile(vec2(x - this.facing * .03, y + 1.23), vec2(.38, .22), icons.circle, color(this.hair));
         if (this.state === 'quit')
-            drawTile(vec2(x, y + 1.1), vec2(.38), icons.circle, new Color(.9, .1, .05, .55 * alpha));
+            drawTile(vec2(x, y + 1.12), vec2(.4), icons.circle, new Color(.9, .1, .05, .55 * alpha));
     }
 
     render()
@@ -195,7 +220,10 @@ export class Person extends EngineObject
         if (this.state === 'ride')
             return; // the cab draws its riders
 
+        // the box holds all of it, from the shadow up to the floor they want
         const x = this.pos.x, y = this.pos.y;
+        if (!isOnScreenBox(x - .8, y - .2, 1.6, 2.6))
+            return;
         this.drawFigure(x, y, 1 - this.fade);
         if (this.state !== 'queue')
             return;
@@ -204,25 +232,30 @@ export class Person extends EngineObject
         const worn = this.waited / this.patience;
         if (worn > .25)
         {
-            box(x - .24, y + 1.38, .48, .09, hexColor('#20242f'));
-            box(x - .22, y + 1.4, .44 * (1 - worn), .05, hsl(lerp(.33, 0, worn), .9, .55));
+            box(x - .24, y + 1.42, .48, .22, hexColor('#141822'));
+            box(x - .2, y + 1.46, .4 * (1 - worn), .14, hsl(lerp(.33, 0, worn), .9, .58));
         }
+        if (this.vip)
+            drawTile(vec2(x + .3, y + 1.2), vec2(.34), icons.star, hexColor('#ffd166'));
 
-        // what the signage upgrades tell the player
+        // what the signage upgrades tell the player, up close
+        if (isFarView())
+            return;
         const up = this.dest > this.origin;
         if (stats.destBoards)
-            drawText(floorLabel(this.dest), vec2(x, y + 1.72), .46, this.vip ? hexColor('#ffd166') : hexColor('#fff'), .07, hexColor('#141822'));
+            label(floorLabel(this.dest), x, y + 1.84, .46, hexColor(this.vip ? '#ffd166' : '#fff'));
         else if (stats.arrows)
-            drawTile(vec2(x, y + 1.72), vec2(.36), icons.arrow, up ? hexColor('#7cf0a0') : hexColor('#ff9a6b'), up ? PI / 2 : -PI / 2);
-        if (this.vip)
-            drawTile(vec2(x + .32, y + 1.16), vec2(.3), icons.star, hexColor('#ffd166'));
+        {
+            box(x - .22, y + 1.6, .44, .46, hexColor('#141822'));
+            drawTile(vec2(x, y + 1.83), vec2(.44), icons.arrow, hexColor(up ? '#7cf0a0' : '#ff9a6b'), up ? 0 : PI);
+        }
     }
 }
 
 ///////////////////////////////////////////////////////////////////////////////
 // Money and stars rising from someone who just finished a trip
 
-export class FloatText extends EngineObject
+class FloatText extends EngineObject
 {
     constructor(text, pos, color)
     {
@@ -246,11 +279,36 @@ export class FloatText extends EngineObject
     }
 }
 
+// floating feedback in the tower
+function showReview(person, review, quit)
+{
+    const {stars, pay} = review;
+
+    // out over the rooms, where it does not cover the cabs' labels
+    const head = person.pos.add(vec2(person.side * (person.shaft.w / 2 + .9), 1.7));
+    if (quit)
+    {
+        new FloatText('1★', head, '#ff6b5e');
+        sfx.quit.play(undefined, .5);
+    }
+    else
+    {
+        new FloatText(`$${pay}`, head, stars >= 4 ? '#9bf07a' : stars >= 2.5 ? '#fff2b0' : '#ffb08a');
+        if (stars >= 4.5)
+        {
+            person.vip ? sfx.vipTip.play(undefined, .6) : sfx.tip.play(undefined, .35);
+            particleEffect('sparkle', person.pos.add(vec2(0, 1)), {scale: .7, emitTime: .25});
+        }
+        if (person.vip && stars >= 4)
+            particleEffect('confetti', person.pos.add(vec2(0, 1)), {scale: .6});
+    }
+}
+
 ///////////////////////////////////////////////////////////////////////////////
 // Demand: turning the time of day into trips
 
 // the day's traffic builds up, gently at first, with less per room as the tower gets big
-export const demandScale = ()=> (run.day <= EARLY_DEMAND.length ? EARLY_DEMAND[run.day - 1] : 1 + (run.day - EARLY_DEMAND.length) * .05) *
+const demandScale = ()=> (run.day <= EARLY_DEMAND.length ? EARLY_DEMAND[run.day - 1] : 1 + (run.day - EARLY_DEMAND.length) * .05) *
     min(1, (12 / allRooms().length) ** .6);
 
 export function spawnPeople(hour)
@@ -274,7 +332,7 @@ export function spawnPeople(hour)
 }
 
 // another occupied floor in the building, for trips inside it
-export function randomOtherFloor(floor)
+function randomOtherFloor(floor)
 {
     let other = floor;
     for (let tries = 6; tries-- && other === floor;)
@@ -282,16 +340,11 @@ export function randomOtherFloor(floor)
     return other === floor ? 0 : other;
 }
 
-export function spawnTrip(room, kind)
+function spawnTrip(room, kind)
 {
     const roomX = room.column.x + rand(1, ROOM_W - 1);
     const lobbyDoorX = ()=> rand() < .5 ? building.left + .8 : building.right - .8;
-    const floorRoomX = (floor)=>
-    {
-        const columns = roomColumns();
-        const column = randPick(columns);
-        return column.x + rand(1, ROOM_W - 1);
-    };
+    const otherRoomX = ()=> randPick(roomColumns()).x + rand(1, ROOM_W - 1);
 
     let originFloor, destFloor, startX, exitX;
     if (kind === 'in')
@@ -307,12 +360,12 @@ export function spawnTrip(room, kind)
     else if (kind === 'visit')
     {
         originFloor = rand() < .5 ? 0 : randomOtherFloor(room.floor), destFloor = room.floor;
-        startX = originFloor ? floorRoomX(originFloor) : lobbyDoorX(), exitX = roomX;
+        startX = originFloor ? otherRoomX() : lobbyDoorX(), exitX = roomX;
     }
     else // back
     {
         originFloor = room.floor, destFloor = rand() < .5 ? 0 : randomOtherFloor(room.floor);
-        startX = roomX, exitX = destFloor ? floorRoomX(destFloor) : lobbyDoorX();
+        startX = roomX, exitX = destFloor ? otherRoomX() : lobbyDoorX();
     }
     if (originFloor === destFloor)
         return;

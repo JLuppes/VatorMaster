@@ -6,20 +6,20 @@
 */
 
 import {
-    abs, clamp, Color, drawRect, drawText, drawTile, EngineObject, lerp, max, min, mod,
-    randInt, time, timeDelta, timeReal, vec2,
+    abs, clamp, Color, drawRect, drawText, drawTile, EngineObject, lerp, max, min,
+    mod, particleEffect, randInt, time, timeDelta, timeReal, vec2,
 } from 'littlejsengine';
 import {
-    building, cabs, icons, run, selectedCab, setCabs, setSelectedCab, sfx, stats, upgradeLevel,
+    building, cabs, destroyAll, icons, run, selectedCab, setSelectedCab, sfx, stats, upgradeLevel,
 } from './state.js';
 import { CAB_COLORS, CAB_H, CAB_LETTERS, CAB_W, FLOOR_H, MAX_LANES } from './constants.js';
 import {
-    addRoomColumn, addShaftColumn, box, floorY, hexColor, laneX, layoutBuilding, pickTenantType,
-    setTenant,
+    addShaftColumn, addTenantRoomColumn, floorY, laneX, layoutBuilding, longestWait,
 } from './building.js';
-import { markFirstBoarding } from './game.js';
+import { box, hexColor, isFarView, label, shade } from './draw.js';
+import { markFirstBoarding } from './hint.js';
 
-export class Cab extends EngineObject
+class Cab extends EngineObject
 {
     constructor(shaft, lane, index, config)
     {
@@ -53,18 +53,28 @@ export class Cab extends EngineObject
     get atFloor()  { return abs(this.pos.y - floorY(this.floorNow)) < .03; }
     get queueHere() { return this.shaft.queues[this.floorNow]; }
     get hasRoom()  { return this.riders.length + this.boarding < stats.capacity; }
+    get isSelected() { return cabs[selectedCab] === this; }
+
+    // how far it would travel before it could stop
+    get brakeDistance() { return this.speedY * this.speedY / (2 * stats.accel); }
 
     ///////////////////////////////////////////////////////////////////////////
     // Choosing where to go
 
+    // forget a stop, whoever asked for it
+    removeStop(floor)
+    {
+        const index = this.stops.indexOf(floor);
+        index >= 0 && this.stops.splice(index, 1);
+        this.autoStops.delete(floor);
+    }
+
     // the player clicked this floor for this cab
     command(floor)
     {
-        const index = this.stops.indexOf(floor);
-        if (index >= 0)
+        if (this.stops.includes(floor))
         {
-            this.stops.splice(index, 1); // clicking a stop again cancels it
-            this.autoStops.delete(floor);
+            this.removeStop(floor); // clicking a stop again cancels it
             sfx.cancel.play(undefined, .5);
             return;
         }
@@ -86,8 +96,8 @@ export class Cab extends EngineObject
         if (!stats.buttons)
             return this.stops[0];
 
-        // how far it would travel before it could stop, anything closer is behind it
-        const y = this.pos.y, brake = this.speedY * this.speedY / (2 * stats.accel);
+        // anything closer than it can brake for is behind it
+        const y = this.pos.y, brake = this.brakeDistance;
         const nearest = (dir)=>
         {
             let best, bestDistance = Infinity;
@@ -128,11 +138,7 @@ export class Cab extends EngineObject
         // drop calls that someone else answered, or that gave up
         for (const floor of [...this.autoStops])
             if (!this.shaft.queues[floor].length && !this.riders.some(r=> r.dest === floor))
-            {
-                this.autoStops.delete(floor);
-                const index = this.stops.indexOf(floor);
-                index >= 0 && this.stops.splice(index, 1);
-            }
+                this.removeStop(floor);
 
         if (!this.hasRoom)
             return;
@@ -152,7 +158,7 @@ export class Cab extends EngineObject
                 for (let floor = this.floorNow + dir; floor !== next && floor >= 0 && floor < building.floors; floor += dir)
                 {
                     const distance = (floorY(floor) - this.pos.y) * dir;
-                    if (distance > this.speedY * this.speedY / (2 * stats.accel) + .3 && this.callAllowed(floor) &&
+                    if (distance > this.brakeDistance + .3 && this.callAllowed(floor) &&
                         this.shaft.queues[floor].some(p=> Math.sign(p.dest - floor) === dir))
                         this.addCall(floor);
                 }
@@ -199,7 +205,7 @@ export class Cab extends EngineObject
                 continue;
             const queue = this.shaft.queues[floor];
             const distance = abs(floorY(floor) - this.pos.y) / FLOOR_H;
-            const longest = queue.reduce((m, p)=> max(m, p.waited), 0);
+            const longest = longestWait(queue);
             let score = distance - longest * .12 - queue.length * .3;
             if (stats.tuning && run.priority === 1)
                 score = -longest;
@@ -268,8 +274,7 @@ export class Cab extends EngineObject
             this.parkFloor = undefined;
             if (next === this.floorNow && this.atFloor)
             {
-                this.stops.splice(this.stops.indexOf(next), 1);
-                this.autoStops.delete(next);
+                this.removeStop(next);
                 this.openDoors();
             }
             else
@@ -323,8 +328,7 @@ export class Cab extends EngineObject
                 this.state = 'idle';
                 return;
             }
-            this.stops.splice(this.stops.indexOf(next), 1);
-            this.autoStops.delete(next);
+            this.removeStop(next);
             this.committed = undefined;
             this.arrive();
         }
@@ -335,6 +339,11 @@ export class Cab extends EngineObject
         for (const rider of this.riders)
             ++rider.jolts;
         this.bounce = stats.jolt * .9;
+
+        // cheap brakes throw sparks off the rails
+        if (stats.jolt > .1)
+            for (const side of [-1, 1])
+                particleEffect('sparks', vec2(this.pos.x + side * CAB_W / 2, this.pos.y + .2), {scale: .3, emitTime: .12});
         sfx.ding.play(this.pos, .35);
         this.openDoors();
     }
@@ -348,11 +357,9 @@ export class Cab extends EngineObject
     updateOpen()
     {
         // a stop was clicked for where it already is
-        const here = this.stops.indexOf(this.floorNow);
-        if (here >= 0)
+        if (this.stops.includes(this.floorNow))
         {
-            this.stops.splice(here, 1);
-            this.autoStops.delete(this.floorNow);
+            this.removeStop(this.floorNow);
             this.dwell = max(this.dwell, stats.minDwell);
         }
 
@@ -408,22 +415,26 @@ export class Cab extends EngineObject
         const shaftTop = floorY(building.floors);
 
         // cable and counterweight
-        drawRect(vec2(x, (y + CAB_H + shaftTop) / 2), vec2(.06, shaftTop - y - CAB_H), hexColor(upgradeLevel('cables') >= 2 ? '#c9a86b' : '#6c7486'));
+        drawRect(vec2(x, (y + CAB_H + shaftTop) / 2), vec2(.05, shaftTop - y - CAB_H), hexColor(upgradeLevel('cables') >= 2 ? '#8a7650' : '#4f576c'));
         const weightY = shaftTop - y - CAB_H - 1.6;
-        box(x + CAB_W / 2 - .22, clamp(weightY, .2, shaftTop - 1.8), .16, 1.5, hexColor('#4a5163'));
+        box(x + CAB_W / 2 - .22, clamp(weightY, .2, shaftTop - 1.8), .18, 1.5, hexColor('#333a4d'));
 
         // over the cable so it does not cut through them, under the cab so it passes in front
         this.drawMarkers();
 
-        // selection glow
-        const selected = cabs[selectedCab] === this;
-        if (selected)
-            box(x - CAB_W / 2 - .1, y - .08, CAB_W + .2, CAB_H + .2, new Color(1, 1, 1, .55 + .3 * Math.sin(timeReal * 5)));
+        // light spills into the shaft, and the selected cab gets a white edge
+        drawTile(vec2(x, y + CAB_H / 2), vec2(4.4, 4.8).scale(isFarView() ? 1.6 : 1), icons.glow, new Color(1, .86, .58, .2 + .2 * this.doorOpen));
+        if (this.isSelected)
+            box(x - CAB_W / 2 - .12, y - .1, CAB_W + .24, CAB_H + .24, new Color(1, 1, 1, .8 + .2 * Math.sin(timeReal * 4)));
 
-        // shell and warm lit interior
+        // shell with a roof beam and a sill, and a warm lit interior
+        const inner = CAB_W - .24, left = x - inner / 2, bottom = y + .14, height = CAB_H - .4;
         box(x - CAB_W / 2, y + .02, CAB_W, CAB_H, this.cabColor);
-        box(x - CAB_W / 2 + .1, y + .1, CAB_W - .2, CAB_H - .3, hexColor('#fbeccb'));
-        box(x - CAB_W / 2 + .1, y + .1, CAB_W - .2, .08, hexColor('#8c6a45'));
+        box(x - CAB_W / 2, y + .02, CAB_W, .12, this.cabColor.scale(.6, 1));
+        box(left, bottom, inner, height, hexColor('#e2c594'));
+        shade(left, bottom, inner, height, hexColor('#fff4d8'));
+        box(left, bottom + .78, inner, .05, hexColor('#b08f5e')); // handrail
+        box(left, bottom, inner, .08, hexColor('#7d5b3a'));
 
         // riders stand in a row and squeeze up as it fills
         const count = this.riders.length;
@@ -431,28 +442,36 @@ export class Cab extends EngineObject
         this.riders.forEach((rider, i)=>
         {
             const offset = (i - (count - 1) / 2) * spread;
-            rider.drawFigure(x + offset, y + .12 + (i % 2) * .05);
+            rider.drawFigure(x + offset, y + .18 + (i % 2) * .05);
         });
 
         // doors slide apart, tinted glass so the riders still show
-        const doorWidth = (CAB_W - .2) / 2 * (1 - this.doorOpen);
+        const doorWidth = inner / 2 * (1 - this.doorOpen);
         if (doorWidth > .01)
         {
-            const glass = this.cabColor.lerp(hexColor('#333a4c'), .25).scale(1, .42);
-            box(x - CAB_W / 2 + .1, y + .1, doorWidth, CAB_H - .3, glass);
-            box(x + CAB_W / 2 - .1 - doorWidth, y + .1, doorWidth, CAB_H - .3, glass);
+            const glass = this.cabColor.lerp(hexColor('#333a4c'), .25).scale(1, .3);
+            const rim = this.cabColor.scale(.62, 1);
+            box(left, bottom, doorWidth, height, glass);
+            box(left + inner - doorWidth, bottom, doorWidth, height, glass);
+            box(left + doorWidth - .05, bottom, .05, height, rim);
+            box(left + inner - doorWidth, bottom, .05, height, rim);
         }
 
-        // the label and load on the roof
-        const full = count >= stats.capacity;
-        drawText(this.letter, vec2(x - .55, y + CAB_H + .25), .52, hexColor('#fff'), .08, hexColor('#141822'));
-        drawText(`${count}/${stats.capacity}`, vec2(x + .28, y + CAB_H + .23), .38, full ? hexColor('#ff8f6b') : hexColor('#e6edf7'), .06, hexColor('#141822'));
-        if (this.config.mode === 'auto')
-            drawText('AUTO', vec2(x, y + CAB_H - .1), .28, hexColor('#2a6d8a'));
+        // the letter and load on the roof, only the letter from far away, red when full
+        const full = count >= stats.capacity, fullColor = hexColor('#ff8f6b');
+        if (isFarView())
+            label(this.letter, x, y + CAB_H + .65, .8, full ? fullColor : this.cabColor, 10);
+        else
+        {
+            label(this.letter, x - .55, y + CAB_H + .3, .56, this.cabColor, 10);
+            label(`${count}/${stats.capacity}`, x + .3, y + CAB_H + .27, .46, full ? fullColor : hexColor('#f7f1e3'), 9);
+            if (this.config.mode === 'auto')
+                drawText('AUTO', vec2(x, y + CAB_H - .12), .28, hexColor('#1d2a3a'));
+        }
 
         // bossa nova
         if (stats.music && count && Math.sin(time * 2 + this.index) > .7)
-            drawText('♪', vec2(x + CAB_W / 2 - .2, y + CAB_H + .2 + mod(time, 1) * .3), .42, hexColor('#ffe9a8'), .05, hexColor('#141822'));
+            label('♪', x + CAB_W / 2 - .2, y + CAB_H + .2 + mod(time, 1) * .3, .46, hexColor('#ffe9a8'));
     }
 
     // Two separate things are marked on the lane at each floor, so they never read as each other:
@@ -467,7 +486,7 @@ export class Cab extends EngineObject
         if (next !== undefined)
         {
             const fromY = this.pos.y + CAB_H / 2, toY = floorY(next) + badgeHeight;
-            drawRect(vec2(x, (fromY + toY) / 2), vec2(.09, abs(toY - fromY)), this.cabColor.scale(1, .5));
+            drawRect(vec2(x, (fromY + toY) / 2), vec2(this.isSelected ? .16 : .09, abs(toY - fromY)), this.cabColor.scale(1, this.isSelected ? .85 : .4));
         }
 
         const wants = new Map;
@@ -488,26 +507,26 @@ export class Cab extends EngineObject
             if (stats.buttons)
                 drawTile(vec2(x, y), vec2(.26), icons.circle, this.cabColor);
             else
-                drawText('' + (i + 1), vec2(x, y), .46, this.cabColor);
+                drawText('' + (i + 1), vec2(x, y - .02), .54, this.cabColor, 0, undefined, 'center', undefined, 'bold');
         });
     }
 
     // one small figure a rider, up to two rows of six as that is the largest cab
     drawRiderFigures(y, count, needsStop)
     {
-        const perRow = 6, spacing = .29;
+        const perRow = 6, spacing = min(.42, (CAB_W - .1) / min(count, perRow));
         const pulse = needsStop ? .9 + .2 * Math.sin(timeReal * 6) : 1;
         if (needsStop)
-            drawTile(vec2(this.pos.x, y + .55), vec2(1.9, 1.3), icons.glow, new Color(1, .82, .3, .6));
+            drawTile(vec2(this.pos.x, y + .55), vec2(1.9, 1.3), icons.glow, new Color(1, .68, .3, .55));
         for (let i = 0; i < count; ++i)
         {
             const row = Math.floor(i / perRow);
             const inRow = min(count - row * perRow, perRow);
             const figureX = this.pos.x + (i % perRow - (inRow - 1) / 2) * spacing;
-            const figureY = y + .12 + row * .5;
+            const figureY = y + .14 + row * .62;
             const gold = hexColor('#ffd166');
-            drawRect(vec2(figureX, figureY + .12), vec2(.2 * pulse, .24 * pulse), gold);
-            drawTile(vec2(figureX, figureY + .33), vec2(.19 * pulse), icons.circle, gold);
+            drawRect(vec2(figureX, figureY + .14), vec2(.25 * pulse, .3 * pulse), gold);
+            drawTile(vec2(figureX, figureY + .42), vec2(.25 * pulse), icons.circle, gold);
         }
     }
 }
@@ -516,9 +535,7 @@ export class Cab extends EngineObject
 export function rebuildCabs()
 {
     run.cabConfigs = run.cabConfigs || [];
-    for (const cab of cabs)
-        cab.destroy();
-    setCabs([]);
+    destroyAll(cabs);
     for (const shaft of building.shafts)
     {
         shaft.cabs = [];
@@ -545,9 +562,7 @@ export function applyPendingConstruction()
         else if (id === 'addShaft')
         {
             addShaftColumn(1);
-            const column = addRoomColumn(true);
-            for (let floor = 1; floor < building.floors; ++floor)
-                setTenant(column.cells[floor], pickTenantType(floor));
+            addTenantRoomColumn(true);
         }
     }
     run.pending = [];

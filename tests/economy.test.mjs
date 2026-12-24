@@ -43,12 +43,12 @@ test('a quick trip pays and rates well, giving up pays nothing', () =>
 {
     game.startRun(constants.SCENARIOS[0]);
     const { run } = state, money = run.money, rating = run.rating;
-    progress.submitReview(rider(), false, true);
+    progress.submitReview(rider(), false);
     assert.equal(run.feed[0].stars, 5);
     assert.ok(run.money > money && run.rating > rating);
 
     const paid = run.money;
-    progress.submitReview(rider(), true, true);
+    progress.submitReview(rider(), true);
     assert.equal(run.feed[0].stars, 1);
     assert.equal(run.money, paid);
     assert.equal(run.today.quits, 1);

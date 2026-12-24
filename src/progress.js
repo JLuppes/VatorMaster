@@ -4,16 +4,16 @@
     and the end of day books.
 */
 
-import { abs, clamp, lerp, particleEffect, randPick, vec2 } from 'littlejsengine';
+import { abs, clamp, lerp, randPick } from 'littlejsengine';
 import { building, cabs, gameState, run, setRun, sfx, stats, upgradeLevel } from './state.js';
 import {
-    MAINTENANCE, MAX_LANES, MAX_STRIKES, PAY_BY_STARS, POLICIES, RATING_RATE, ratingFloorForDay,
-    REVIEW_TEXT, START_MONEY, START_RATING, TENANT_TYPES, VIP_FEE_MULT, VIP_INFLUENCE,
+    MAINTENANCE, MAX_FEED, MAX_LANES, MAX_SHAFTS, MAX_STRIKES, PAY_BY_STARS, POLICIES, RATING_RATE,
+    ratingFloorForDay, REVIEW_TEXT, START_MONEY, START_RATING, TENANT_TYPES, VIP_FEE_MULT,
+    VIP_INFLUENCE,
 } from './constants.js';
-import { addFloors, buildingCabCount, roomColumns, setTenant, widenBuilding } from './building.js';
-import { FloatText } from './people.js';
+import { addFloors, buildingCabCount, moveInPenthouse, widenBuilding } from './building.js';
 import { applyPendingConstruction } from './cabs.js';
-import { phoneNotifyReview } from './phone.js';
+import { phoneNotifyReview } from './phoneState.js';
 
 export function newRun()
 {
@@ -88,10 +88,7 @@ export function applyScenario(scenario)
     for (let i = scenario.widen || 0; i--;)
         widenBuilding();
     if (run.vipsArrived)
-    {
-        const top = building.floors - 1;
-        setTenant(roomColumns()[0].cells[top], 'penthouse');
-    }
+        moveInPenthouse();
 
     // the rest of the tower goes through the same construction as a purchase
     const shafts = scenario.shafts || 1, totalCabs = scenario.cabs || 1;
@@ -123,23 +120,24 @@ export function upgradeCost(up)
     return level.cost;
 }
 
+// how many of a repeat upgrade are waiting for tonight
+export const pendingCount = (id)=> run.pending.filter(pending=> pending === id).length;
+
 // can this be bought at all right now, ignoring the price? a reason string if it cannot
 export function upgradeBlocked(up)
 {
     if (up.id === 'addCab')
     {
-        const pendingCabs = run.pending.filter(id=> id === 'addCab').length;
         const free = building.shafts.reduce((sum, s)=> sum + MAX_LANES - s.cabCount, 0);
-        const pendingShafts = run.pending.filter(id=> id === 'addShaft').length;
-        if (pendingCabs >= free + pendingShafts * (MAX_LANES - 1))
+        if (pendingCount('addCab') >= free + pendingCount('addShaft') * (MAX_LANES - 1))
             return 'All lanes full';
     }
-    if (up.id === 'addShaft' && building.shafts.length + run.pending.filter(id=> id === 'addShaft').length >= 3)
+    if (up.id === 'addShaft' && building.shafts.length + pendingCount('addShaft') >= MAX_SHAFTS)
         return 'Tower is full';
     return '';
 }
 
-export const upgradeVisible = (up)=> (!up.needs || up.needs()) && !!upgradeNextLevel(up);
+export const upgradeVisible = (up)=> (!up.needs || upgradeLevel(up.needs) >= 1) && !!upgradeNextLevel(up);
 
 export function buyUpgrade(up)
 {
@@ -169,17 +167,18 @@ export function buyUpgrade(up)
 ///////////////////////////////////////////////////////////////////////////////
 // Reviews and payment
 
-export function payShareForStars(stars)
+function payShareForStars(stars)
 {
     const whole = clamp(Math.floor(stars), 0, 4);
     return lerp(PAY_BY_STARS[whole], PAY_BY_STARS[whole + 1], stars - whole);
 }
 
 // the pay multiplier for the building's reputation: .8 at 1 star to 1.25 at 5 stars
-export const reputationPay = ()=> lerp(.8, 1.25, (run.rating - 1) / 4);
+const reputationPay = ()=> lerp(.8, 1.25, (run.rating - 1) / 4);
 
-// a person finished their trip (or gave up), work out the stars and pay them out
-export function submitReview(person, quit, silent)
+// a person finished their trip (or gave up), work out the stars, pay them out
+// and put the review on the phone, showing it in the tower is up to the caller
+export function submitReview(person, quit)
 {
     const policy = currentPolicy();
     const tenant = TENANT_TYPES[person.tenantType];
@@ -246,37 +245,19 @@ export function submitReview(person, quit, silent)
         where: tenant.label,
     };
     run.feed.unshift(review);
-    run.feed.length > 40 && run.feed.pop();
+    run.feed.length > MAX_FEED && run.feed.pop();
     if (!today.best || stars > today.best.stars)
         today.best = review;
     if (!today.worst || stars < today.worst.stars)
         today.worst = review;
     phoneNotifyReview(review);
-
-    if (silent)
-        return;
-
-    // floating feedback in the tower
-    const head = person.pos.add(vec2(0, 1.7));
-    if (quit)
-    {
-        new FloatText('1★', head, '#ff6b5e');
-        sfx.quit.play(undefined, .5);
-    }
-    else
-    {
-        new FloatText(`$${pay}`, head, stars >= 4 ? '#9bf07a' : stars >= 2.5 ? '#fff2b0' : '#ffb08a');
-        if (stars >= 4.5)
-            person.vip ? sfx.vipTip.play(undefined, .6) : sfx.tip.play(undefined, .35);
-        if (person.vip && stars >= 4)
-            particleEffect('confetti', person.pos.add(vec2(0, 1)), {scale: .6});
-    }
+    return review;
 }
 
 ///////////////////////////////////////////////////////////////////////////////
 // End of the day books
 
-export const dailyBills = ()=> Math.round(MAINTENANCE.base + MAINTENANCE.perFloor * building.floors +
+const dailyBills = ()=> Math.round(MAINTENANCE.base + MAINTENANCE.perFloor * building.floors +
     MAINTENANCE.perCab * buildingCabCount() + MAINTENANCE.perShaft * (building.shafts.length - 1));
 
 export function makeDayReport()
