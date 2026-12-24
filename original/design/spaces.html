@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vator Master - Building Spaces Style Sheet</title>
+<style>
+* { box-sizing: border-box; }
+html { scroll-padding-top: 92px; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: var(--body-font); line-height: 1.42; transition: background .25s, color .25s; }
+h1, h2, h3, p, ul { margin: 0; padding: 0; }
+ul { list-style: none; }
+
+header { max-width: 1320px; margin: auto; padding: 34px 24px 12px; }
+h1 { font: var(--title-font); color: var(--title); }
+.tagline { margin-top: 6px; color: var(--muted); max-width: 760px; }
+
+nav { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: var(--rule); }
+.tabs { max-width: 1320px; margin: auto; padding: 12px 24px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.tabs button { font: var(--tab-font); color: var(--tab-fg); background: var(--tab-bg); border: var(--tab-border); border-radius: var(--tab-radius); padding: 9px 16px; cursor: pointer; box-shadow: var(--tab-shadow); }
+.tabs button kbd { font: inherit; opacity: .55; margin-right: 7px; }
+.tabs button[aria-selected="true"] { background: var(--accent); color: var(--accent-fg); }
+.tabs button:hover { filter: brightness(1.08); }
+.tabs button:focus-visible { outline: 3px solid var(--title); outline-offset: 2px; }
+.hint { margin-left: auto; color: var(--muted); font-size: 13px; }
+
+main { max-width: 1320px; margin: auto; padding: 8px 24px 60px; }
+.voice { margin: 20px 0 6px; padding: 14px 18px; background: var(--card); border: var(--card-border); border-radius: var(--radius); box-shadow: var(--card-shadow); }
+.voice strong { color: var(--title); font: var(--head-font); display: block; margin-bottom: 3px; }
+
+section { margin-top: 30px; }
+h2 { font: var(--section-font); color: var(--title); margin-bottom: 14px; }
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+@media (max-width: 1020px) { .grid { grid-template-columns: minmax(0, 1fr); } .hint { display: none; } }
+
+.card { background: var(--card); border: var(--card-border); border-radius: var(--radius); box-shadow: var(--card-shadow); overflow: hidden; display: flex; flex-direction: column; transition: transform .2s; }
+.card canvas { display: block; width: 100%; height: auto; aspect-ratio: 7 / 3; border-bottom: var(--rule); }
+.card .body { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 10px; flex: 1; }
+.kind { font-size: 11px; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); }
+h3 { font: var(--head-font); color: var(--title); margin-top: 1px; }
+.blurb { font-style: var(--blurb-style); }
+.look { font-size: 14px; color: var(--muted); }
+.look b { color: var(--fg); }
+.swatches { display: flex; gap: 5px; }
+.swatches i { width: 26px; height: 16px; border-radius: var(--swatch-radius); border: var(--swatch-border); }
+.examples { border-top: var(--rule); padding-top: 10px; margin-top: auto; display: grid; gap: 8px; }
+.examples b { display: block; color: var(--name); font-weight: 700; }
+.examples span { font-size: 14px; color: var(--fg); opacity: .86; }
+
+/* cartoony and silly */
+body[data-style="silly"] {
+    --bg: #ffd84d; --fg: #2a1a05; --muted: #6b4a10; --title: #d6261f; --name: #0a6fb8; --card: #fffbe9; --accent: #d6261f; --accent-fg: #fff;
+    --body-font: 16px/1.42 "Comic Sans MS", "Chalkboard SE", "Comic Neue", "Trebuchet MS", sans-serif;
+    --title-font: 900 52px/1.05 "Comic Sans MS", "Chalkboard SE", "Trebuchet MS", sans-serif;
+    --section-font: 900 32px/1.1 "Comic Sans MS", "Chalkboard SE", "Trebuchet MS", sans-serif;
+    --head-font: 900 23px/1.15 "Comic Sans MS", "Chalkboard SE", "Trebuchet MS", sans-serif;
+    --tab-font: 800 15px "Comic Sans MS", "Chalkboard SE", "Trebuchet MS", sans-serif;
+    --tab-fg: #2a1a05; --tab-bg: #fffbe9; --tab-border: 3px solid #2a1a05; --tab-radius: 16px; --tab-shadow: 3px 3px 0 #2a1a05;
+    --card-border: 4px solid #2a1a05; --card-shadow: 6px 6px 0 #2a1a05; --radius: 20px; --rule: 3px solid #2a1a05;
+    --swatch-radius: 6px; --swatch-border: 2px solid #2a1a05; --blurb-style: normal;
+}
+body[data-style="silly"] .card:nth-child(3n+1) { transform: rotate(-.7deg); }
+body[data-style="silly"] .card:nth-child(3n) { transform: rotate(.7deg); }
+body[data-style="silly"] .card:hover { transform: rotate(0) scale(1.015); }
+
+/* edgy, sarcastic and dry */
+body[data-style="edgy"] {
+    --bg: #15161a; --fg: #c8c6bf; --muted: #85847c; --title: #e3a73c; --name: #e9e6dc; --card: #1f2025; --accent: #e3a73c; --accent-fg: #15161a;
+    --body-font: 15.5px/1.5 Georgia, "Times New Roman", serif;
+    --title-font: 400 48px/1.1 "Courier New", Courier, monospace;
+    --section-font: 400 27px/1.2 "Courier New", Courier, monospace;
+    --head-font: 700 20px/1.2 "Courier New", Courier, monospace;
+    --tab-font: 400 14px "Courier New", Courier, monospace;
+    --tab-fg: #c8c6bf; --tab-bg: transparent; --tab-border: 1px solid #44454c; --tab-radius: 0; --tab-shadow: none;
+    --card-border: 1px solid #34353b; --card-shadow: none; --radius: 0; --rule: 1px solid #34353b;
+    --swatch-radius: 0; --swatch-border: 1px solid #44454c; --blurb-style: italic;
+}
+
+/* inoffensive but playful */
+body[data-style="playful"] {
+    --bg: #fdf6ec; --fg: #45505f; --muted: #7d8794; --title: #e8746a; --name: #3c8f8a; --card: #fff; --accent: #7bc8bf; --accent-fg: #17403d;
+    --body-font: 16px/1.5 "Trebuchet MS", "Segoe UI", Verdana, sans-serif;
+    --title-font: 800 46px/1.1 "Trebuchet MS", "Segoe UI", Verdana, sans-serif;
+    --section-font: 800 28px/1.2 "Trebuchet MS", "Segoe UI", Verdana, sans-serif;
+    --head-font: 800 21px/1.2 "Trebuchet MS", "Segoe UI", Verdana, sans-serif;
+    --tab-font: 700 15px "Trebuchet MS", "Segoe UI", Verdana, sans-serif;
+    --tab-fg: #45505f; --tab-bg: #fff; --tab-border: 0; --tab-radius: 99px; --tab-shadow: 0 3px 10px rgba(120,100,70,.16);
+    --card-border: 0; --card-shadow: 0 8px 24px rgba(120,100,70,.15); --radius: 22px; --rule: 1px solid #f0e8da;
+    --swatch-radius: 99px; --swatch-border: 0; --blurb-style: normal;
+}
+
+/* stereotypical video game asset */
+body[data-style="asset"] {
+    --bg: #1b1f4a; --fg: #e6ecff; --muted: #98a3dc; --title: #ffe14d; --name: #7ee8ff; --card: #2a2f6b; --accent: #ffe14d; --accent-fg: #1b1f4a;
+    --body-font: 15px/1.5 "Lucida Console", Monaco, "DejaVu Sans Mono", "Courier New", monospace;
+    --title-font: 700 40px/1.15 "Lucida Console", Monaco, "DejaVu Sans Mono", monospace;
+    --section-font: 700 24px/1.2 "Lucida Console", Monaco, "DejaVu Sans Mono", monospace;
+    --head-font: 700 18px/1.2 "Lucida Console", Monaco, "DejaVu Sans Mono", monospace;
+    --tab-font: 700 13px "Lucida Console", Monaco, "DejaVu Sans Mono", monospace;
+    --tab-fg: #e6ecff; --tab-bg: #2a2f6b; --tab-border: 3px solid #0c0e2b; --tab-radius: 0; --tab-shadow: inset 2px 2px 0 #4a52a8, inset -2px -2px 0 #15183f;
+    --card-border: 4px solid #0c0e2b; --card-shadow: inset 3px 3px 0 #4a52a8, inset -3px -3px 0 #15183f; --radius: 0; --rule: 3px solid #0c0e2b;
+    --swatch-radius: 0; --swatch-border: 2px solid #0c0e2b; --blurb-style: normal;
+}
+body[data-style="asset"] h1, body[data-style="asset"] h2 { text-transform: uppercase; text-shadow: 3px 3px 0 #0c0e2b; }
+body[data-style="asset"] .card canvas { image-rendering: pixelated; }
+</style>
+</head>
+<body data-style="silly">
+<header>
+    <h1>Vator Master: Building Spaces</h1>
+    <p class="tagline">The same 9 kinds of tenant, written and drawn four ways. Switch styles to compare them, since each card stays in the same place. The drawings use the game's 7:3 room shape, as a quick look at each style.</p>
+</header>
+<nav><div class="tabs" id="tabs" role="tablist"></div></nav>
+<main id="main"></main>
+
+<script>
+'use strict';
+
+///////////////////////////////////////////////////////////////////////////////
+// The four styles
+
+const STYLES =
+{
+    silly:   {tab: 'Cartoony & Silly',       voice: 'Rubber-hose logic and big gags. Thick ink outlines, saturated color, and everything a bit wonky. Some of the furniture is looking at you.'},
+    edgy:    {tab: 'Edgy & Dry',             voice: 'The building knows what it is and has made its peace. Muted palettes, harsh lighting, and jokes delivered with no change of expression.'},
+    playful: {tab: 'Inoffensive & Playful',  voice: 'A picture book about a very nice building. Soft pastels, round corners, and gentle jokes that would pass in any workplace.'},
+    asset:   {tab: 'Video Game Asset',       voice: 'Every sim game\'s starter tile pack. Chunky pixels, top-lit bevels, tier labels, and tooltip copy that treats tenants as stats.'},
+};
+
+///////////////////////////////////////////////////////////////////////////////
+// The list: 3 categories, 3 types each, 3 examples each, in 4 styles
+
+const CATEGORIES =
+[
+    {id: 'Offices', types:
+    [
+        {kind: 'Cubicle floor', scene: 'cubicles', pal: {wall: '#c7cfd6', floor: '#8d97a3', a: '#7f8b99', b: '#4aa3df', c: '#e8d27a'},
+        silly: {name: 'The Cubicle Corral', blurb: 'Workers graze in beige pens until the five o\'clock bell.',
+            look: 'Wobbly cubicle walls, toppling paper towers, and a photocopier with googly eyes. Everything leans a little.',
+            examples: [['Moo & Associates', 'Herding spreadsheets since lunchtime.'], ['Paper Pile Inc.', 'The pile is now its own department.'], ['Staple Staple Staple LLC', 'Nobody remembers what they make. Staples, probably.']]},
+        edgy: {name: 'The Beige Zone', blurb: 'Where ambition goes to attend a meeting about itself.',
+            look: 'Gray-green fluorescent wash, one flickering tube, identical desks. A dying plant supplies the only color.',
+            examples: [['Synergy Holdings', 'Nobody knows what they are holding.'], ['Pursuant Group', 'Your call is important to someone else.'], ['Q3 Solutions', 'It has been Q3 for six years.']]},
+        playful: {name: 'Desk Neighborhood', blurb: 'Friendly rows of desks, with a birthday cake somewhere at all times.',
+            look: 'Sky blue and butter yellow partitions, rounded desks, small potted plants, and a string of bunting.',
+            examples: [['Happy Paperclip Co.', 'Keeping things together.'], ['Sunny Spreadsheets', 'Every column adds up with a smile.'], ['The Filing Friends', 'They always know where it is.']]},
+        asset: {name: 'Office Block: Standard', blurb: 'Basic workplace tile. Spawns commuters at 9 and 5.',
+            look: '16-color gray tileset, desk sprite repeated three times, blue CRT monitors with a two-frame blink.',
+            examples: [['MegaCorp Branch', 'Tier 1. Reliable rush-hour traffic.'], ['Generic Systems', 'Tier 1. +10% lunch trips.'], ['Data Corp', 'Tier 2. Upgrades from Generic Systems.']]}},
+
+        {kind: 'Creative studio', scene: 'studio', pal: {wall: '#f1d9c4', floor: '#b98a63', a: '#e8638c', b: '#38bfae', c: '#f5c542'},
+        silly: {name: 'The Idea Bouncy Castle', blurb: 'Nobody sits. All meetings happen mid-bounce.',
+            look: 'Neon beanbags, rainbow whiteboard scribbles, a disco ball, and a scooter hanging from the ceiling for no reason.',
+            examples: [['Pivot Pigeon', 'An app for pigeons, as of this morning.'], ['Beanbag Labs', 'The funding ends Friday. Beanbags are forever.'], ['Zoomly Doodle', 'Makes doodles. Zoomly.']]},
+        edgy: {name: 'The Disruption Loft', blurb: 'Free snacks instead of a pension. Exposed brick, exposed finances.',
+            look: 'Soot and rust brick, bare filament bulbs, a half-dead neon slogan, and a ping-pong table doing the work of a desk.',
+            examples: [['Runway.ly', 'Eleven weeks of runway. Twelve of denial.'], ['Unicorn Adjacent', 'Valued at a number someone said out loud once.'], ['We Do AI Now', 'Last year it was crypto. Before that, candles.']]},
+        playful: {name: 'The Idea Studio', blurb: 'Sticky notes everywhere, and somebody\'s very good dog.',
+            look: 'Peach walls, mint shelves, a rainbow of sticky notes, big leafy plants, and a dog bed under the window.',
+            examples: [['Doodle & Dash', 'Little drawings, big ideas.'], ['Bright Spark Studio', 'Always has one more idea.'], ['The Sticky Note Society', 'Meetings end when the wall is full.']]},
+        asset: {name: 'Tech Startup', blurb: 'Mid-tier unlock. High pay, low patience.',
+            look: 'Purple and teal tiles, glowing monitor sprites, a beanbag prop, and a server rack with blinking LEDs.',
+            examples: [['ByteForge', 'Tier 2. Arrives late, tips well.'], ['Pixel Dynamics', 'Tier 2. Night shift bonus.'], ['CyberStack', 'Tier 3. Can spawn VIP investors.']]}},
+
+        {kind: 'Prestige firm', scene: 'firm', pal: {wall: '#7a5238', floor: '#4a2f20', a: '#2f5d50', b: '#b2463a', c: '#e0b84c'},
+        silly: {name: 'The Very Serious Business Zone', blurb: 'Everyone wears two ties, just in case.',
+            look: 'A comically tall bookshelf, a giant gavel, cartoon gold coins, and a portrait whose eyes follow you.',
+            examples: [['Sue, Grabbit & Runn', 'They will see you in court, and also at lunch.'], ['Big Fancy Money Boys', 'Their pie chart is an actual pie.'], ['Wigs & Wigs', 'Attorneys. Or possibly a wig shop.']]},
+        edgy: {name: 'Billable Hours', blurb: 'The carpet costs more than your car, and you were just billed for noticing.',
+            look: 'Oxblood leather, near-black walnut, one green banker\'s lamp, and windows that do not open.',
+            examples: [['Vance, Holt & Whatever', 'Whatever does all the actual work.'], ['Stern Capital Partners', 'Investing in your downfall at competitive rates.'], ['Cayman & Daughters', 'Tax advice from somewhere you cannot visit.']]},
+        playful: {name: 'The Fancy Firm', blurb: 'Polished shoes, polite nods, and very good biscuits.',
+            look: 'Warm honey wood, a navy rug, books sorted by color, and a teacup on every desk.',
+            examples: [['Pemberton & Pals', 'Legal advice with excellent manners.'], ['Golden Goose Finance', 'Slow and steady savings.'], ['The Quiet Ledger', 'Your numbers are safe and well rested.']]},
+        asset: {name: 'Law Firm: Premium', blurb: 'VIP spawner. High fee, very low patience.',
+            look: 'Mahogany tile, repeating bookshelf sprite, gold trim highlights, and a sparkle loop on the nameplate.',
+            examples: [['Prestige Legal', 'Tier 3. VIP spawn chance 40%.'], ['Goldstar Capital', 'Tier 3. Reviews count triple.'], ['Royal Trust', 'Tier 4. Requires a 4-star building.']]}},
+    ]},
+
+    {id: 'Residences', types:
+    [
+        {kind: 'Tiny studios', scene: 'studios', pal: {wall: '#d9c27f', floor: '#8f6f46', a: '#b9574a', b: '#6f9bb5', c: '#f0e6c8'},
+        silly: {name: 'Shoebox Flats', blurb: 'Literally shoeboxes. Laces available on request.',
+            look: 'A bed that folds out of the fridge, laundry lines everywhere, and a leak caught by a bucket with a rubber duck in it.',
+            examples: [['Snug Bug Studios', 'You can touch all four walls while lying down.'], ['The Sock Drawer', 'Comes furnished with one sock.'], ['Cozy Crumb Units', 'Rent includes crumbs.']]},
+        edgy: {name: 'Micro-Luxury Living', blurb: 'It is a "micro-unit." It was previously known as a closet.',
+            look: 'Dingy mustard walls, one bare bulb, a mattress on the floor, cracked plaster, and a stack of final notices.',
+            examples: [['The Aspirations', 'Rent is due Tuesday. Hope is due never.'], ['Landlord\'s Third Yacht', 'Proudly funding it since move-in.'], ['Exposed Pipe Lofts', 'That was not a design choice.']]},
+        playful: {name: 'Cozy Nooks', blurb: 'Small rooms with big personalities.',
+            look: 'Warm cream walls, a patchwork quilt, string lights, plants on the sill, and a sleepy cat.',
+            examples: [['Acorn Flats', 'Tiny and very tidy.'], ['The Teacup Rooms', 'Just the right size for one.'], ['Pocket Place', 'Everything within arm\'s reach.']]},
+        asset: {name: 'Apartment: Tier 1', blurb: 'Low fee, steady commuters. Your starter residence.',
+            look: 'Brown brick tile, single bed sprite, and a window that swaps between day and night frames.',
+            examples: [['Brickview Apartments', 'Tier 1. Leaves at 8, returns at 5.'], ['Maple Court', 'Tier 1. +5% patience.'], ['Unit Block A', 'Tier 1. Stackable on any floor.']]}},
+
+        {kind: 'Family homes', scene: 'family', pal: {wall: '#e7b9a0', floor: '#a9744f', a: '#5aa469', b: '#e25d5d', c: '#f3cd4e'},
+        silly: {name: 'The Chaos Household', blurb: 'There are more children than the census can explain.',
+            look: 'Toy avalanches, crayon murals up the walls, a dog in a necktie, and a dinner table with far too many chairs.',
+            examples: [['The Seventeen Kids Place', 'It was twelve last week.'], ['Casa Loud', 'Neighbors on three floors know their business.'], ['The Hamster Escape Unit', 'Fourth breakout this month. Morale is high.']]},
+        edgy: {name: 'Family Units', blurb: 'Three bedrooms, two kids, one unresolved argument.',
+            look: 'Stained beige, a TV glowing for nobody, a mountain of unfolded laundry, and a calendar stuck on March.',
+            examples: [['Maple Grove Court', 'There is no maple, no grove and no court.'], ['The Joneses', 'Nobody is keeping up, least of all them.'], ['Bunk Bed Estates', 'Property values fall with every sibling.']]},
+        playful: {name: 'Family Homes', blurb: 'Pancakes on Sunday, and shoes by the door.',
+            look: 'Coral walls, a big round table, drawings on the fridge, a reading nook, and toys in a tidy basket.',
+            examples: [['The Nest', 'Room for everyone, and a spare for grandma.'], ['Pancake Place', 'Smells wonderful by 9 a.m.'], ['Sunny Side Homes', 'Good morning from every window.']]},
+        asset: {name: 'Family Home: Tier 2', blurb: 'Groups spawn together and board as one party.',
+            look: 'Warm red wallpaper tile, couch and TV sprites, and a small kid sprite that follows its parent.',
+            examples: [['Oak Ridge Homes', 'Tier 2. Parties of 2 to 4.'], ['Suburb Suites', 'Tier 2. School run at 8 a.m.'], ['Hearth & Home', 'Tier 2. +1 satisfaction with benches.']]}},
+
+        {kind: 'Luxury residence', scene: 'luxury', pal: {wall: '#3f3a63', floor: '#221e3a', a: '#c9a441', b: '#a34d86', c: '#f4e9c6'},
+        silly: {name: 'Fancy Pants Palace', blurb: 'Even the goldfish has a butler.',
+            look: 'Gold on everything, a chandelier bigger than the room, a grand piano, and a tiny dog on a huge cushion.',
+            examples: [['The Monocle', 'All residents must wear at least one.'], ['Chateau Fancypants', 'Pronounced exactly how you fear.'], ['Sir Reginald\'s Sky Yacht', 'It does not float. He has not been told.']]},
+        edgy: {name: 'The Sky Tax Shelter', blurb: 'The owner visited once, liked the view, and bought the floor above to protect it.',
+            look: 'Black marble, full-height glass, one unusable chair, art nobody can explain, and no sign that anyone lives here.',
+            examples: [['The Aurelian', 'Occupied three nights a year, all by lawyers.'], ['Vacant by Design', 'Owned by a company owned by a company.'], ['The Ozymandias', 'Look on my amenities, ye mighty.']]},
+        playful: {name: 'Sky Homes', blurb: 'Right up among the clouds, with a very nice sofa.',
+            look: 'Lavender dusk tones, soft gold trim, huge windows, a little piano, and clouds floating past.',
+            examples: [['Cloud Nine Suite', 'The best view in the building.'], ['The Starlight', 'Bring a telescope.'], ['Top Hat Terrace', 'Formal wear is optional, but encouraged.']]},
+        asset: {name: 'Penthouse: Legendary', blurb: 'Top-floor only. Always VIP. Reviews hit hard.',
+            look: 'Purple and gold tile with a rainbow rarity glow, chandelier sprite, and sparkle particles on a loop.',
+            examples: [['The Monarch', 'Legendary. VIP rate 100%.'], ['Sky Suite', 'Epic. VIP rate 75%.'], ['Royal Crown Tower', 'Legendary. Takes up the whole floor.']]}},
+    ]},
+
+    {id: 'Businesses', types:
+    [
+        {kind: 'Food & drink', scene: 'food', pal: {wall: '#eec39a', floor: '#7c4a2d', a: '#d1483a', b: '#fbf3df', c: '#5d9b6a'},
+        silly: {name: 'Snack Attack Alley', blurb: 'The food here may fight back.',
+            look: 'A giant hot dog on the roof, a striped awning, steam shaped like little ghosts, and a smiling soup pot.',
+            examples: [['Noodle Noodle Noodle', 'One menu item, said three times.'], ['Sir Loin\'s Steakhouse', 'A knight of the grill. Horse not on the menu.'], ['Toast Ghost', 'Boo-tter on everything.']]},
+        edgy: {name: 'Artisanal Disappointment', blurb: 'Twelve-dollar toast, served by someone with a film degree.',
+            look: 'Raw concrete counter, dim hanging bulbs, a chalkboard without prices, and reclaimed wood reclaimed from somewhere better.',
+            examples: [['Small Plates, Large Bill', 'Please share. You will have to.'], ['Burnt Ends & Burnt Out', 'The staff are also on the menu of regrets.'], ['The Daily Grind', 'It is not a pun. It is a cry for help.']]},
+        playful: {name: 'Snack Corner', blurb: 'Something warm is always just out of the oven.',
+            look: 'Candy-striped awning, a pastry case, little round tables, and a chalkboard with a smiley face on it.',
+            examples: [['Butter & Bloom', 'Croissants and cut flowers.'], ['The Happy Noodle', 'Slurping is encouraged.'], ['Second Helping', 'Nobody leaves hungry.']]},
+        asset: {name: 'Restaurant', blurb: 'Lunch rush magnet. Draws visitors from every floor.',
+            look: 'Checkerboard floor tile, counter and stool sprites, a steam animation, and a coin icon above the till.',
+            examples: [['Corner Diner', 'Tier 1. Peak traffic at 12:00.'], ['Ramen Stall', 'Tier 1. Short visits, high turnover.'], ['Coffee Shop', 'Tier 2. Adds a morning rush.']]}},
+
+        {kind: 'Retail shop', scene: 'retail', pal: {wall: '#e6c4d6', floor: '#8e6a80', a: '#7a62c9', b: '#e8734a', c: '#48a9c5'},
+        silly: {name: 'The Stuff Emporium', blurb: 'Sells stuff. All of it. Please do not ask.',
+            look: 'Towers of teetering boxes, a mannequin with its arms on backward, and price tags bigger than the products.',
+            examples: [['Hats for Cats', 'Dogs may browse, but will be judged.'], ['The Left Shoe Outlet', 'Right shoes sold separately, in another city.'], ['Big Tiny Things', 'Nobody has ever explained the name.']]},
+        edgy: {name: 'The Perpetual Clearance', blurb: 'Closing-down sale, now in its ninth year.',
+            look: 'Harsh tube lights, half-empty shelves, red clearance tags, and a mannequin missing its head.',
+            examples: [['Everything Must Go', 'Including, eventually, you.'], ['Velvet & Vine', 'A $400 candle that smells of your decisions.'], ['Atelier Nine', 'One shirt, spotlit. Do not ask the price.']]},
+        playful: {name: 'Little Shops', blurb: 'The sort of place you go in for one thing and leave with three.',
+            look: 'Rose and lilac walls, wooden shelves in neat rows, paper bunting, and a bell over the door.',
+            examples: [['Ribbon & Button', 'Every color, and a few more.'], ['The Toy Nook', 'Please try before you buy.'], ['Petal Pushers', 'Fresh flowers, friendly advice.']]},
+        asset: {name: 'Retail Store', blurb: 'Afternoon traffic. Buyers may carry bags, which take up cab space.',
+            look: 'Shelf tile with bright item icons, a clothes-rack sprite, a cash register, and a "SHOP" sign with a bobbing arrow.',
+            examples: [['General Store', 'Tier 1. Steady visitors.'], ['Item Shop', 'Tier 1. Potions currently out of stock.'], ['Fashion Outlet', 'Tier 2. Can spawn VIP shoppers.']]}},
+
+        {kind: 'Health & services', scene: 'wellness', pal: {wall: '#bfe0cd', floor: '#5f8474', a: '#e25b5b', b: '#3d7fc4', c: '#f1d35e'},
+        silly: {name: 'The Wiggle Gym & Clinic', blurb: 'Get fit, get a haircut, and get your back put back.',
+            look: 'Enormous dumbbells, a hamster wheel treadmill, a skeleton doing squats, and a barber pole that spins too fast.',
+            examples: [['Muscle Hustle', 'Leg day is every day. Nobody can leave.'], ['Dr. Wiggle\'s Back Clinic', 'Has he tried wiggling it?'], ['Hair Force One', 'Your bangs are cleared for takeoff.']]},
+        edgy: {name: 'The Wellness Complex', blurb: 'You will feel better, or at least feel billed.',
+            look: 'Clinical white-green, stacks of unused equipment, a reception window with the blind down, and one sad motivational poster.',
+            examples: [['Iron Loft', 'You cancel in person, at a branch that has closed.'], ['Hair Apparent', 'Sixty dollars for what you asked them not to do.'], ['Urgent-ish Care', 'Walk-ins welcome. Walk-outs invoiced.']]},
+        playful: {name: 'The Feel-Good Floor', blurb: 'Leave a bit taller than when you came in.',
+            look: 'Mint walls, soft yoga mats, a little first-aid heart, round mirrors, and fluffy towels in neat stacks.',
+            examples: [['Stretch & Smile', 'Yoga for every kind of knee.'], ['Snip Snip Hooray', 'The friendliest haircut in town.'], ['Dr. Daisy\'s Clinic', 'There is a sticker for everybody.']]},
+        asset: {name: 'Gym / Clinic', blurb: 'Before and after work visits. Buffs nearby tenants.',
+            look: 'Rubber mat tile, weight and treadmill sprites, a red cross icon, and a green "+" that floats up on use.',
+            examples: [['Iron Gym', 'Tier 1. +10% patience on this floor.'], ['Healing Clinic', 'Tier 2. Restores HP. Also mood.'], ['Barber Shop', 'Tier 1. +5 Charisma, briefly.']]}},
+    ]},
+];
+
+///////////////////////////////////////////////////////////////////////////////
+// Color: every type has one palette, and each style treats it in its own way
+
+function hexToHsl(hex)
+{
+    const n = parseInt(hex.slice(1), 16), r = (n >> 16 & 255) / 255, g = (n >> 8 & 255) / 255, b = (n & 255) / 255;
+    const high = Math.max(r, g, b), low = Math.min(r, g, b), l = (high + low) / 2, d = high - low;
+    if (!d)
+        return [0, 0, l];
+    const s = d / (1 - Math.abs(2 * l - 1));
+    const h = high === r ? ((g - b) / d + 6) % 6 : high === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return [h / 6, s, l];
+}
+
+const clamp = (v, a = 0, b = 1)=> Math.min(b, Math.max(a, v));
+const hslCss = (h, s, l)=> `hsl(${(h * 360).toFixed(0)} ${(clamp(s) * 100).toFixed(0)}% ${(clamp(l) * 100).toFixed(0)}%)`;
+
+function styled(hex, style, lightShift = 0)
+{
+    let [h, s, l] = hexToHsl(hex);
+    if (style === 'silly')
+        s = Math.min(1, s * 1.35 + .1), l = clamp(l * 1.02 + .04, .34, .74);
+    else if (style === 'edgy')
+        s *= .42, l = l * .66;
+    else if (style === 'playful')
+        s = Math.min(.66, s * .8), l = .5 * l + .43;
+    else
+        s = Math.min(1, s * 1.15), l = Math.round(l * 9) / 9, h = Math.round(h * 16) / 16;
+    return hslCss(h, s, l + lightShift);
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// Drawing: scenes use room units like the game, 7 wide and 3 tall, with y going up
+
+function makePainter(canvas, style, pal)
+{
+    const pixel = style === 'asset';
+    const unit = pixel ? 20 : 100;
+    canvas.width = 7 * unit;
+    canvas.height = 3 * unit;
+    const ctx = canvas.getContext('2d');
+    let seed = 7;
+    const wobble = ()=> (seed = (seed * 16807) % 2147483647) / 2147483647 - .5;
+    const color = (key, shift)=> styled(pal[key] || key, style, shift);
+    const ink = '#201407';
+
+    const shape = (x, y, w, h, radius, fill, stroke, strokeWidth)=>
+    {
+        ctx.beginPath();
+        ctx.roundRect(x, y, w, h, radius);
+        ctx.fillStyle = fill;
+        ctx.fill();
+        if (stroke)
+        {
+            ctx.strokeStyle = stroke;
+            ctx.lineWidth = strokeWidth;
+            ctx.stroke();
+        }
+    };
+
+    // one rect, x and y are its lower left in room units
+    const r = (x, y, w, h, key, big)=>
+    {
+        const px = x * unit, py = (3 - y - h) * unit, pw = w * unit, ph = h * unit;
+        if (style === 'silly')
+        {
+            ctx.save();
+            ctx.translate(px + pw / 2, py + ph / 2);
+            ctx.rotate(big ? 0 : wobble() * .09);
+            shape(-pw / 2, -ph / 2, pw, ph, Math.min(9, Math.min(pw, ph) / 2), color(key), ink, big ? 0 : 4);
+            ctx.restore();
+        }
+        else if (style === 'edgy')
+            shape(px, py, pw, ph, 0, color(key));
+        else if (style === 'playful')
+        {
+            if (!big)
+            {
+                ctx.save();
+                ctx.shadowColor = 'rgba(110,90,60,.22)';
+                ctx.shadowBlur = 9;
+                ctx.shadowOffsetY = 3;
+            }
+            shape(px, py, pw, ph, big ? 0 : Math.min(14, Math.min(pw, ph) / 2), color(key));
+            big || ctx.restore();
+        }
+        else
+        {
+            // snapped to the pixel grid, lit from the top, shaded below
+            const ix = Math.round(px), iy = Math.round(py), iw = Math.max(1, Math.round(pw)), ih = Math.max(1, Math.round(ph));
+            ctx.fillStyle = color(key);
+            ctx.fillRect(ix, iy, iw, ih);
+            if (!big && ih >= 3)
+            {
+                ctx.fillStyle = color(key, .13);
+                ctx.fillRect(ix, iy, iw, 1);
+                ctx.fillStyle = color(key, -.16);
+                ctx.fillRect(ix, iy + ih - 1, iw, 1);
+            }
+        }
+    };
+
+    // one circle, d is its diameter
+    const c = (x, y, d, key)=>
+    {
+        const px = x * unit, py = (3 - y) * unit, radius = d * unit / 2;
+        if (pixel)
+        {
+            ctx.fillStyle = color(key);
+            const reach = Math.ceil(radius);
+            for (let j = -reach; j < reach; ++j)
+                for (let i = -reach; i < reach; ++i)
+                    if ((i + .5) * (i + .5) + (j + .5) * (j + .5) <= radius * radius)
+                        ctx.fillRect(Math.round(px) + i, Math.round(py) + j, 1, 1);
+            return;
+        }
+        ctx.beginPath();
+        ctx.arc(px, py, radius, 0, 7);
+        ctx.fillStyle = color(key);
+        ctx.fill();
+        if (style === 'silly')
+        {
+            ctx.strokeStyle = ink;
+            ctx.lineWidth = 4;
+            ctx.stroke();
+        }
+    };
+
+    // googly eyes, only the silly style has furniture that looks at you
+    const eyes = (x, y)=>
+    {
+        if (style !== 'silly')
+            return;
+        for (const side of [-.14, .14])
+        {
+            ctx.beginPath();
+            ctx.arc((x + side) * unit, (3 - y) * unit, 12, 0, 7);
+            ctx.fillStyle = '#fff';
+            ctx.fill();
+            ctx.strokeStyle = ink;
+            ctx.lineWidth = 3;
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc((x + side + .03) * unit, (3 - y + .03) * unit, 5, 0, 7);
+            ctx.fillStyle = ink;
+            ctx.fill();
+        }
+    };
+
+    // a person, with feet at x and y
+    const person = (x, y, outfit)=>
+    {
+        r(x - .13, y, .1, .42, '#2f3340');
+        r(x + .03, y, .1, .42, '#2f3340');
+        r(x - .19, y + .4, .38, .52, outfit);
+        c(x, y + 1.1, .36, '#eec39a');
+    };
+
+    // style-wide lighting laid over the finished room
+    const finish = ()=>
+    {
+        const W = canvas.width, H = canvas.height;
+        if (style === 'edgy')
+        {
+            const shade = ctx.createRadialGradient(W * .5, H * .2, H * .1, W * .5, H * .5, W * .66);
+            shade.addColorStop(0, 'rgba(255,240,200,.08)');
+            shade.addColorStop(1, 'rgba(0,0,0,.62)');
+            ctx.fillStyle = shade;
+            ctx.fillRect(0, 0, W, H);
+        }
+        else if (style === 'playful')
+        {
+            const glow = ctx.createLinearGradient(0, 0, 0, H);
+            glow.addColorStop(0, 'rgba(255,255,255,.2)');
+            glow.addColorStop(1, 'rgba(255,240,220,0)');
+            ctx.fillStyle = glow;
+            ctx.fillRect(0, 0, W, H);
+        }
+    };
+
+    return {r, c, eyes, person, finish, style};
+}
+
+const WINDOW = '#bfe3f2';
+function roomShell(g, windows = [.7, 2.85, 5])
+{
+    g.r(0, 0, 7, 3, 'wall', true);
+    g.r(0, 0, 7, .42, 'floor', true);
+    for (const x of windows)
+    {
+        g.r(x - .06, 1.3, 1.42, 1.32, '#f2efe6');
+        g.r(x, 1.36, 1.3, 1.2, WINDOW);
+    }
+}
+
+const SCENES =
+{
+    cubicles(g)
+    {
+        roomShell(g, [2.85]);
+        for (const x of [.35, 2.7, 5.05])
+        {
+            g.r(x, .14, 1.7, 1.05, 'a');
+            g.r(x + .55, 1.19, .62, .46, '#2a2f3a');
+            g.r(x + .6, 1.24, .52, .36, 'b');
+        }
+        g.r(.5, 1.2, .4, .5, '#f4f1ea');
+        g.r(.52, 1.68, .36, .28, '#f4f1ea');
+        g.r(6.2, 1.19, .1, .42, '#6e4d32');
+        g.c(6.25, 1.82, .48, '#5f9a5f');
+        g.person(2.35, .14, 'c');
+        g.eyes(3.55, .8);
+    },
+    studio(g)
+    {
+        roomShell(g, [5]);
+        g.r(.5, 1.25, 2.6, 1.3, '#fdfdf8');
+        for (let i = 0; i < 9; ++i)
+            g.r(.68 + (i % 3) * .82, 1.42 + Math.floor(i / 3) * .34, .3, .24, ['a', 'b', 'c'][i % 3]);
+        g.c(1.1, .62, .96, 'a');
+        g.c(2.6, .58, .88, 'b');
+        g.r(4.2, .14, 2.3, .62, 'c');
+        g.r(4.75, .76, .62, .44, '#2a2f3a');
+        g.r(4.8, .81, .52, .34, 'b');
+        g.person(3.6, .14, 'a');
+        g.eyes(1.1, .66);
+    },
+    firm(g)
+    {
+        g.r(0, 0, 7, 3, 'wall', true);
+        g.r(0, 0, 7, .42, 'floor', true);
+        for (let row = 0; row < 3; ++row)
+        {
+            const y = 1.1 + row * .58;
+            g.r(.3, y - .06, 6.4, .08, 'floor');
+            for (let i = 0; i < 16; ++i)
+                g.r(.4 + i * .39, y, .32, .3 + (i * 7 % 5) * .04, ['a', 'b', 'c', 'floor'][(i + row) % 4]);
+        }
+        g.r(2.3, .14, 2.6, .66, 'floor');
+        g.r(2.3, .76, 2.6, .08, 'c');
+        g.r(4.2, .84, .1, .3, 'c');
+        g.r(4, 1.1, .5, .14, 'a');
+        g.person(1.5, .14, '#20222b');
+        g.eyes(3.6, 1.45);
+    },
+    studios(g)
+    {
+        roomShell(g, [3.4]);
+        g.r(.3, .14, 2.3, .44, 'floor');
+        g.r(.4, .5, 2.1, .28, 'a');
+        g.r(.4, .5, .5, .36, 'c');
+        g.r(5, .14, 1.1, 1.5, '#d8dde0');
+        g.r(5, 1.05, 1.1, .05, '#8a9096');
+        g.r(.5, 2.45, 2.6, .04, '#55503f');
+        for (let i = 0; i < 4; ++i)
+            g.r(.7 + i * .6, 2.02, .38, .44, i % 2 ? 'b' : 'c');
+        g.r(3.9, .14, .55, .44, 'b');
+        g.person(3.1, .14, 'b');
+        g.eyes(5.55, 1.3);
+    },
+    family(g)
+    {
+        roomShell(g, [2.85]);
+        g.r(.3, .14, 2.3, .52, 'b');
+        g.r(.3, .66, .4, .5, 'b');
+        g.r(2.2, .66, .4, .5, 'b');
+        g.r(.7, .66, 1.5, .4, 'a');
+        g.r(4.3, .66, 2, .12, 'floor');
+        g.r(4.6, .14, .14, .52, 'floor');
+        g.r(5.9, .14, .14, .52, 'floor');
+        g.r(5.7, 1.1, 1, 1.3, '#f7f3e8');
+        g.r(5.85, 1.55, .3, .5, 'a');
+        g.r(6.25, 1.3, .3, .8, 'c');
+        g.c(3.25, .34, .4, 'c');
+        g.r(3.55, .14, .32, .32, 'a');
+        g.person(3.05, .14, 'a');
+        g.person(4.05, .14, 'c');
+        g.eyes(1.45, .92);
+    },
+    luxury(g)
+    {
+        g.r(0, 0, 7, 3, 'wall', true);
+        g.r(0, 0, 7, .42, 'floor', true);
+        for (const x of [.4, 2.55, 4.7])
+        {
+            g.r(x - .05, .55, 2, 2.1, 'a');
+            g.r(x, .6, 1.9, 2, '#8fb3e8');
+        }
+        g.r(.8, .14, 1.9, .6, '#15131e');
+        g.r(.8, .74, 1, .26, '#15131e');
+        g.r(4.7, .14, 1.9, .44, 'b');
+        g.r(4.7, .58, .4, .42, 'b');
+        g.r(3.44, 2.4, .12, .5, 'a');
+        for (let i = -2; i <= 2; ++i)
+            g.c(3.5 + i * .34, 2.36, .22, 'c');
+        g.person(3.5, .14, 'b');
+        g.eyes(1.5, .5);
+    },
+    food(g)
+    {
+        roomShell(g, [3.55]);
+        g.r(.3, .14, 2.6, .84, 'floor');
+        g.r(.3, .92, 2.6, .14, 'b');
+        g.c(1, 1.3, .56, 'a');
+        g.r(1.8, 1.06, .34, .36, 'c');
+        for (const x of [3.9, 5.4])
+        {
+            g.r(x - .36, .7, 1.02, .1, 'floor');
+            g.r(x + .09, .14, .12, .58, 'floor');
+        }
+        for (let i = 0; i < 7; ++i)
+            g.r(i, 2.5, 1, .44, i % 2 ? 'b' : 'a');
+        g.person(3.05, .14, 'c');
+        g.eyes(1, 1.36);
+    },
+    retail(g)
+    {
+        roomShell(g, []);
+        for (let row = 0; row < 2; ++row)
+        {
+            g.r(.3, 1.15 + row * .72, 3.1, .08, 'floor');
+            for (let i = 0; i < 6; ++i)
+                g.r(.42 + i * .5, 1.23 + row * .72, .36, .34 + (i + row) % 2 * .1, ['a', 'b', 'c'][(i + row) % 3]);
+        }
+        g.r(3.8, 1.6, 2.8, .06, 'floor');
+        for (let i = 0; i < 6; ++i)
+            g.r(3.95 + i * .44, .72, .34, .88, ['b', 'c', 'a'][i % 3]);
+        g.r(.5, .14, 1.7, .72, 'floor');
+        g.r(1.3, .86, .5, .3, 'c');
+        g.person(2.85, .14, 'a');
+        g.eyes(1.05, .5);
+    },
+    wellness(g)
+    {
+        roomShell(g, [2.85]);
+        for (const x of [.4, 1.85])
+        {
+            g.r(x, .14, 1.1, .24, '#30343e');
+            g.r(x + .95, .38, .14, .8, '#30343e');
+            g.r(x + .66, 1.16, .44, .1, '#30343e');
+        }
+        g.r(4.8, .46, 1.7, .1, '#30343e');
+        g.c(4.8, .51, .5, 'a');
+        g.c(6.5, .51, .5, 'a');
+        g.r(5.3, 1.5, .7, .7, '#fdfdf8');
+        g.r(5.58, 1.6, .14, .5, 'a');
+        g.r(5.4, 1.78, .5, .14, 'a');
+        g.person(3.8, .14, 'b');
+        g.eyes(5.65, .85);
+    },
+};
+
+///////////////////////////////////////////////////////////////////////////////
+// Building the page
+
+const tabs = document.getElementById('tabs'), main = document.getElementById('main');
+const styleIds = Object.keys(STYLES);
+
+function element(tag, className, text)
+{
+    const node = document.createElement(tag);
+    className && (node.className = className);
+    text !== undefined && (node.textContent = text);
+    return node;
+}
+
+function renderStyle(style)
+{
+    document.body.dataset.style = style;
+    for (const button of tabs.querySelectorAll('button'))
+        button.setAttribute('aria-selected', button.dataset.style === style);
+
+    main.textContent = '';
+    const voice = element('div', 'voice');
+    voice.append(element('strong', '', STYLES[style].tab), element('span', '', STYLES[style].voice));
+    main.append(voice);
+
+    for (const category of CATEGORIES)
+    {
+        const section = element('section');
+        section.append(element('h2', '', category.id));
+        const grid = element('div', 'grid');
+        for (const type of category.types)
+        {
+            const copy = type[style];
+            const card = element('article', 'card');
+
+            const canvas = element('canvas');
+            canvas.setAttribute('role', 'img');
+            canvas.setAttribute('aria-label', `${copy.name} room. ${copy.look}`);
+            const g = makePainter(canvas, style, type.pal);
+            SCENES[type.scene](g);
+            g.finish();
+
+            const body = element('div', 'body');
+            const heading = element('div');
+            heading.append(element('div', 'kind', type.kind), element('h3', '', copy.name));
+            const look = element('p', 'look');
+            look.append(element('b', '', 'Look: '), copy.look);
+            const swatches = element('div', 'swatches');
+            for (const key of ['wall', 'floor', 'a', 'b', 'c'])
+            {
+                const swatch = element('i');
+                swatch.style.background = styled(type.pal[key], style);
+                swatches.append(swatch);
+            }
+            const examples = element('ul', 'examples');
+            for (const [name, line] of copy.examples)
+            {
+                const item = element('li');
+                item.append(element('b', '', name), element('span', '', line));
+                examples.append(item);
+            }
+            body.append(heading, element('p', 'blurb', copy.blurb), look, swatches, examples);
+            card.append(canvas, body);
+            grid.append(card);
+        }
+        section.append(grid);
+        main.append(section);
+    }
+}
+
+styleIds.forEach((style, i)=>
+{
+    const button = element('button');
+    button.dataset.style = style;
+    button.setAttribute('role', 'tab');
+    const key = element('kbd', '', i + 1);
+    button.append(key, STYLES[style].tab);
+    button.onclick = ()=> renderStyle(style);
+    tabs.append(button);
+});
+tabs.append(element('span', 'hint', 'Press 1 to 4 to switch. Your scroll position stays put.'));
+
+addEventListener('keydown', (e)=>
+{
+    const style = styleIds[+e.key - 1];
+    style && renderStyle(style);
+});
+
+renderStyle(styleIds[0]);
+</script>
+</body></html>
