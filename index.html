@@ -5,7 +5,10 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Vator Master">
   <link rel="icon" type="image/png" href="./favicon.png">
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png">
+  <link rel="manifest" href="./manifest.json">
   <title>Vator Master</title>
   <style>
     /* the same colors and corners as src/theme.js */
@@ -60,6 +63,29 @@
         margin: 0; font-size: 1.15em; letter-spacing: 0; text-align: left; color: #ffc64a; opacity: 1;
     }
     .ljs-menu-panel[data-menu-id="title"] [data-item-id="bestLabel"] { padding: 0 0 .8em; font-size: .95em; text-align: left; color: #c3c9d6; }
+
+    /* phones and tablets, pointer.js sets the class */
+    .handheld, .handheld body { overscroll-behavior: none; }
+    .handheld #littlejs-menus { --orient-bg: #12161f; }
+    @supports (height: 1dvh) {
+        .handheld #littlejs-menus { --menu-max-height: 90dvh; } /* clear of the browser's toolbars */
+    }
+    .handheld .ljs-menu-panel { overscroll-behavior: contain; touch-action: pan-y; }
+    .handheld .ljs-menu-panel button.ljs-menu-item { min-height: 44px; flex-shrink: 0; }
+    .handheld .ljs-menu-panel:not([data-menu-id="title"]) > button:last-child { position: sticky; bottom: 0; box-shadow: 0 -.35em var(--menu-bg), 0 1em var(--menu-bg); }
+
+    /* a phone on its side */
+    @media (max-height: 520px) {
+        .handheld .ljs-menu-panel { padding: .75em 1em; gap: .375em; }
+        .handheld .ljs-menu-panel .ljs-menu-title { font-size: 1.4em; margin-bottom: 0; }
+        .handheld .ljs-menu-panel[data-menu-id="levels"] canvas { height: 70px; object-fit: cover; }
+        .handheld .ljs-menu-panel[data-menu-id="title"] { display: none; padding: 0; width: min(42vw, 400px); }
+        .handheld .ljs-menu-panel[data-menu-id="title"].visible { display: grid; gap: .5em; grid-template-columns: 1fr 1fr; }
+        .handheld .ljs-menu-panel[data-menu-id="title"] > * { grid-column: 1 / -1; }
+        .handheld .ljs-menu-panel[data-menu-id="title"] [data-item-id="play"] ~ button { grid-column: auto; padding: .5em .2em; font-size: .85em; }
+        .handheld .ljs-menu-panel[data-menu-id="title"] [data-item-id="continue"].ljs-hidden ~ button:last-of-type { grid-column: 1 / -1; }
+        .handheld .ljs-menu-panel[data-menu-id="title"] .ljs-menu-title { font-size: clamp(30px, 9vh, 46px); }
+    }
   </style>
 </head>
 <body>

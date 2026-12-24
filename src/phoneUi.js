@@ -7,6 +7,7 @@
 
 import { clamp, PI } from 'littlejsengine';
 import { sfx } from './state.js';
+import { fingerRests, touchMode } from './pointer.js';
 import { phone, PHONE_W, phoneMouse, phoneTakeClick } from './phoneState.js';
 import { RADIUS, UI, UI_FONT } from './theme.js';
 
@@ -119,9 +120,11 @@ export function uiStars(ctx, x, y, size, value, onColor = UI.gold, offColor = UI
 ///////////////////////////////////////////////////////////////////////////////
 // Things to press
 
-// true if the mouse is on this part of the phone, and it is not scrolled out of sight
+// true if the mouse or a resting finger is on this part of the phone, and it is not scrolled out of sight
 export function uiHover(x, y, w, h)
 {
+    if (touchMode && !fingerRests())
+        return false;
     const m = phoneMouse(), clip = phone.clip;
     return m.x >= x && m.x <= x + w && m.y >= y && m.y <= y + h && (!clip || m.y >= clip.y && m.y <= clip.y + clip.h);
 }
@@ -153,7 +156,8 @@ export function uiButton(ctx, x, y, w, h, label, {enabled = true, size = 13, pro
 }
 
 // a row of buttons with one chosen, returns the index if a different one was clicked
-export function uiSegments(ctx, x, y, w, h, labels, current, enabled = true)
+// reach is how far above and below the row a click still counts
+export function uiSegments(ctx, x, y, w, h, labels, current, enabled = true, reach = 0)
 {
     const each = w / labels.length;
     uiRound(ctx, x, y, w, h, RADIUS.control, UI.body);
@@ -174,7 +178,7 @@ export function uiSegments(ctx, x, y, w, h, labels, current, enabled = true)
         }
         else
             uiText(ctx, label, bx + each / 2, y + h / 2 + 1, 11, color, 'center', 'bold');
-        if (enabled && !on && phoneTakeClick(bx, y, each, h))
+        if (enabled && !on && phoneTakeClick(bx, y - reach, each, h + reach * 2))
         {
             picked = i;
             sfx.click.play(undefined, .4);

@@ -37,3 +37,22 @@ export const UI =
 export const RADIUS = {card: 10, control: 8, chip: 4};
 
 export const HUD_W = 372, HUD_H = 56;   // in phone units, so it grows with the phone
+
+// what has to be bigger for a finger than for a mouse, in phone units
+export const MOUSE_SIZES =
+{
+    speed: {x: 152, y: 13, w: 130, h: 24, reach: 0},    // reach is how far above and below it a press still counts
+    row: 24, zoneRow: 22, policyRow: 26,                // the heights of rows of buttons
+    buy: 28, buyNote: 45, shopRow: 60,
+    night: 40,
+    chip: 10, small: 10.5,                              // text
+};
+export const TOUCH_SIZES =
+{
+    speed: {x: 110, y: 9, w: 172, h: 30, reach: 7},
+    row: 34, zoneRow: 34, policyRow: 34,
+    buy: 40, buyNote: 58, shopRow: 74,
+    night: 44,
+    chip: 11, small: 11,
+};
+export const MENU_BUTTON = {x: 10, y: 8, w: 46, h: HUD_H}; // beside the clock, only for touch

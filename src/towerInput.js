@@ -4,20 +4,24 @@
     under the mouse.
 */
 
-import { abs, Color, keyWasPressed, min, mousePos, mouseWasPressed, paused } from 'littlejsengine';
+import {
+    abs, Color, keyWasPressed, min, mousePos, mouseWasPressed, paused, screenToWorld,
+} from 'littlejsengine';
 import { building, cabs, gameState, selectedCab, setSelectedCab } from './state.js';
 import { FLOOR_H, LANE_W, ROOM_H } from './constants.js';
 import { floorY } from './building.js';
 import { box, hexColor } from './draw.js';
-import { mouseOverPhone } from './phoneState.js';
+import { mouseOverPhone, onPhone } from './phoneState.js';
+import { fingerRests, gesture, touchMode } from './pointer.js';
 import { drawFloorNumber } from './towerView.js';
 import { UI } from './theme.js';
 
 // which floor and cab the mouse is on, if any
-export function mouseTarget()
+export const mouseTarget = ()=> mouseOverPhone() ? {} : targetAt(mousePos);
+
+function targetAt(m)
 {
-    const m = mousePos;
-    if (mouseOverPhone() || m.x < building.left - 2 || m.x > building.right || m.y < 0 || m.y >= floorY(building.floors))
+    if (m.x < building.left - 2 || m.x > building.right || m.y < 0 || m.y >= floorY(building.floors))
         return {};
     const floor = Math.floor(m.y / FLOOR_H);
     for (const cab of cabs)
@@ -30,12 +34,14 @@ export function towerInput()
 {
     const target = mouseTarget();
 
-    if (mouseWasPressed(0) && !mouseOverPhone() && target.floor !== undefined && gameState === 'day')
+    if (touchMode)
     {
-        const cab = target.cab || cabs[selectedCab];
-        setSelectedCab(cab.index);
-        cab.command(target.floor);
+        // a longer press only asks what is there
+        if (gesture.tap && !gesture.longTap && !onPhone(gesture.from))
+            sendCab(targetAt(screenToWorld(gesture.tap)));
     }
+    else if (mouseWasPressed(0) && !mouseOverPhone())
+        sendCab(target);
 
     // number keys send that cab to the hovered floor
     for (let i = 0; i < min(cabs.length, 9); ++i)
@@ -48,10 +54,19 @@ export function towerInput()
         setSelectedCab((selectedCab + 1) % cabs.length);
 }
 
-// the row under the mouse
+function sendCab(target)
+{
+    if (target.floor === undefined || gameState !== 'day')
+        return;
+    const cab = target.cab || cabs[selectedCab];
+    setSelectedCab(cab.index);
+    cab.command(target.floor);
+}
+
+// the row under the mouse, or under a finger until it lifts or moves
 export function drawTargetHighlight()
 {
-    if (gameState === 'day' && !paused)
+    if (gameState === 'day' && !paused && (!touchMode || fingerRests()))
     {
         const target = mouseTarget();
         if (target.floor !== undefined)

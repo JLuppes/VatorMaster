@@ -84,8 +84,13 @@ export function updateMood(hour)
 // false on a slow computer with the effects turned off, see setEffects
 export const effectsOn = ()=> !!lightSystem?.enabled;
 
-// canvas pixels to a CSS pixel, without the effects a sharp screen gets fewer to fill
-export const effectsPixelRatio = (on, deviceRatio)=> Math.min(deviceRatio, on ? 2 : 1);
+// Canvas pixels to a CSS pixel, without the effects a sharp screen gets fewer to fill. A phone has small writing and
+// a weaker graphics chip, so it gets a little less with the effects and stays sharp without them.
+export function effectsPixelRatio(on, deviceRatio, touch = false)
+{
+    const most = touch ? (on ? 1.5 : 2) : on ? 2 : 1;
+    return Math.min(deviceRatio, most);
+}
 
 const NIGHT_LIGHT = new Color(.34, .38, .62);
 

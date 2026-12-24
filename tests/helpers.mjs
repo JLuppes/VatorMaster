@@ -113,7 +113,7 @@ function fakeContext()
     return new Proxy(context, { get: (target, key) => key in target ? target[key] : noop });
 }
 
-function drawPhoneTexts()
+export function drawPhoneTexts()
 {
     const context = fakeContext();
     drawPhone(game.startNextDay, context);

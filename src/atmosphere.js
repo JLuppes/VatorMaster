@@ -15,6 +15,7 @@ import { building, icons } from './state.js';
 import { floorY } from './building.js';
 import { createSkyline, createStreetLamps, drawStreet, lamps, lightStreet } from './city.js';
 import { currentHour } from './clock.js';
+import { handheld } from './pointer.js';
 import { WorldLayer } from './draw.js';
 import { effectsOn, effectsPixelRatio, mood, sunPosition, updateMood } from './sky.js';
 import { drawTargetHighlight } from './towerInput.js';
@@ -46,11 +47,11 @@ export function createAtmosphere()
 }
 
 // Effects can be turned off for slow computers. That drops the lights, the bloom and the sky shader,
-// and draws a sharp screen at one canvas pixel to a CSS pixel. The menu calls this at startup too.
+// and changes how many canvas pixels a sharp screen gets. The menu calls this at startup too.
 export function setEffects(on)
 {
     lightSystem.enabled = postProcess.enabled = on;
-    setCanvasPixelRatio(effectsPixelRatio(on, devicePixelRatio));
+    setCanvasPixelRatio(effectsPixelRatio(on, devicePixelRatio, handheld));
 }
 
 // called once a frame, before anything draws

@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { LJS } from './helpers.mjs';
 import { setEffects } from '../src/atmosphere.js';
+import { addSlowTime } from '../src/effectsFallback.js';
 import { effectsOn, effectsPixelRatio, sunPosition } from '../src/sky.js';
 
 test('turning the effects off caps the canvas at one pixel to a CSS pixel', () =>
@@ -9,6 +10,20 @@ test('turning the effects off caps the canvas at one pixel to a CSS pixel', () =
     const ratios = [1, 1.25, 2, 3];
     assert.deepEqual(ratios.map((ratio) => effectsPixelRatio(true, ratio)), [1, 1.25, 2, 2]);
     assert.deepEqual(ratios.map((ratio) => effectsPixelRatio(false, ratio)), [1, 1, 1, 1]);
+});
+
+test('a phone gets fewer pixels with the effects on, and more with them off', () =>
+{
+    const ratios = [1, 1.25, 2, 3];
+    assert.deepEqual(ratios.map((ratio) => effectsPixelRatio(true, ratio, true)), [1, 1.25, 1.5, 1.5]);
+    assert.deepEqual(ratios.map((ratio) => effectsPixelRatio(false, ratio, true)), [1, 1.25, 2, 2]);
+});
+
+test('slow frames add up, and one good stretch starts the count over', () =>
+{
+    const total = (...rates) => rates.reduce((sum, fps) => addSlowTime(sum, fps, .5), 0);
+    assert.equal(total(30, 35, 39), 1.5);
+    assert.equal(total(30, 35, 60, 20), .5);
 });
 
 test('turning the effects back on restores everything that turning them off changed', () =>
