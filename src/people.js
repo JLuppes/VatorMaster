@@ -15,7 +15,7 @@ import {
 } from './constants.js';
 import { currentPolicy, submitReview } from './progress.js';
 import { allRooms, floorLabel, floorY, roomColumns } from './building.js';
-import { box, hexColor, isFarView, label } from './draw.js';
+import { box, hexColor, isFarView, isOnScreenBox, label } from './draw.js';
 
 const SKIN_TONES = ['#f2cfb3', '#e0ac85', '#c68a5e', '#8d5a3a', '#5f3c26'];
 
@@ -220,7 +220,10 @@ export class Person extends EngineObject
         if (this.state === 'ride')
             return; // the cab draws its riders
 
+        // the box holds all of it, from the shadow up to the floor they want
         const x = this.pos.x, y = this.pos.y;
+        if (!isOnScreenBox(x - .8, y - .2, 1.6, 2.6))
+            return;
         this.drawFigure(x, y, 1 - this.fade);
         if (this.state !== 'queue')
             return;

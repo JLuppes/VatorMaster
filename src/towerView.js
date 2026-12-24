@@ -15,6 +15,7 @@ import { drawRoom, drawRoomFar, roomDarkness } from './roomView.js';
 import { duskAmount, mood, outdoor } from './sky.js';
 
 const POCHE = '#252b3a';        // cut walls and slabs, one dark ink like a section drawing
+const FLOOR_NUMBER_PIXELS = 10; // the smallest a floor number gets on screen
 
 export function drawTower()
 {
@@ -71,13 +72,16 @@ export function drawTower()
             box(x - .06, floorY(floor) - SLAB, .62, SLAB, outdoor('#d2c4aa'));
     }
 
+    // text is slow to draw, and a number grows past its floor when the view is small
+    const reach = max(1, FLOOR_NUMBER_PIXELS / cameraScale);
     for (let floor = 0; floor < building.floors; ++floor)
-        drawFloorNumber(floor, hexColor('#fff'));
+        if (isOnScreenBox(left - 1.35 - reach, floorY(floor) + 1.35 - reach, reach * 2, reach * 2))
+            drawFloorNumber(floor, hexColor('#fff'));
 }
 
 export function drawFloorNumber(floor, color)
 {
-    label(floorLabel(floor), building.left - 1.35, floorY(floor) + 1.35, 1, color, 10);
+    label(floorLabel(floor), building.left - 1.35, floorY(floor) + 1.35, 1, color, FLOOR_NUMBER_PIXELS);
 }
 
 function drawRoof(left, right, top)
