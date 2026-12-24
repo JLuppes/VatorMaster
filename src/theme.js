@@ -35,3 +35,5 @@ export const UI =
 
 // corners: cards and panels, things to press, small chips
 export const RADIUS = {card: 10, control: 8, chip: 4};
+
+export const HUD_W = 372, HUD_H = 56;   // in phone units, so it grows with the phone

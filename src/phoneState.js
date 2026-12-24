@@ -1,0 +1,72 @@
+/*
+    Vator Master - the phone's state
+    Which tab is open, how far each is scrolled, where the phone is on screen, and the clicks
+    meant for it.
+*/
+
+import {
+    clamp, mainCanvasSize, max, min, mousePosScreen, mouseWasPressed, mouseWheel, timeDelta, vec2,
+} from 'littlejsengine';
+import { gameState } from './state.js';
+
+export const PHONE_W = 300;
+
+export const phone =
+{
+    tab: 'feed',
+    scroll: {feed: 0, shop: 0, control: 0, report: 0},
+    contentHeight: {},
+    x: 0, y: 0, s: 1, h: 700,    // on screen rect, s is screen pixels per phone unit
+    click: undefined,            // screen position of a click waiting to be handled
+    unread: 0,
+    flash: 0,
+};
+
+export function phoneLayout()
+{
+    phone.s = clamp(mainCanvasSize.y / 700, .62, 1.5);
+    phone.s = min(phone.s, mainCanvasSize.x * .36 / PHONE_W);
+    phone.h = (mainCanvasSize.y - 16) / phone.s;
+    phone.x = mainCanvasSize.x - PHONE_W * phone.s - 8;
+    phone.y = 8;
+}
+
+// the title screen has the whole window to itself
+export const phoneShows = ()=> gameState !== 'title';
+export const phoneScreenWidth = ()=> phoneShows() ? PHONE_W * phone.s + 16 : 0;
+export const mouseOverPhone = ()=> mousePosScreen.x >= phone.x - 4;
+
+// mouse in phone units
+export const phoneMouse = ()=> vec2((mousePosScreen.x - phone.x) / phone.s, (mousePosScreen.y - phone.y) / phone.s);
+
+// called while the game updates, as clicks and the wheel only last for one update
+export function phoneInput()
+{
+    if (mouseWasPressed(0) && mouseOverPhone())
+        phone.click = phoneMouse();
+    if (mouseWheel && mouseOverPhone())
+    {
+        const tab = phone.tab;
+        phone.scroll[tab] = max(0, (phone.scroll[tab] || 0) + mouseWheel * 46);
+    }
+    phone.flash = max(0, phone.flash - timeDelta * 2);
+}
+
+export function phoneNotifyReview(review)
+{
+    if (phone.tab !== 'feed')
+        ++phone.unread;
+    phone.flash = review.vip ? 1 : phone.flash;
+    phone.scroll.feed = phone.scroll.feed > 0 ? phone.scroll.feed + 50 : 0; // keep reading where you were
+}
+
+export function phoneTakeClick(x, y, w, h)
+{
+    const c = phone.click;
+    if (!c || c.x < x || c.x > x + w || c.y < y || c.y > y + h)
+        return false;
+    if (phone.clip && (c.y < phone.clip.y || c.y > phone.clip.y + phone.clip.h))
+        return false;
+    phone.click = undefined;
+    return true;
+}

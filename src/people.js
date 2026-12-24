@@ -14,11 +14,11 @@ import {
     LAST_INITIALS, ROOM_W, TENANT_TYPES, WALK_SPEED,
 } from './constants.js';
 import { currentPolicy, submitReview } from './progress.js';
-import { phoneNotifyReview } from './phone.js';
-import { allRooms, floorLabel, floorY, isFarView, label, roomColumns } from './building.js';
-import { box, hexColor } from './draw.js';
+import { phoneNotifyReview } from './phoneState.js';
+import { allRooms, floorLabel, floorY, roomColumns } from './building.js';
+import { box, hexColor, isFarView, label } from './draw.js';
 
-export const SKIN_TONES = ['#f2cfb3', '#e0ac85', '#c68a5e', '#8d5a3a', '#5f3c26'];
+const SKIN_TONES = ['#f2cfb3', '#e0ac85', '#c68a5e', '#8d5a3a', '#5f3c26'];
 
 export class Person extends EngineObject
 {
@@ -252,7 +252,7 @@ export class Person extends EngineObject
 ///////////////////////////////////////////////////////////////////////////////
 // Money and stars rising from someone who just finished a trip
 
-export class FloatText extends EngineObject
+class FloatText extends EngineObject
 {
     constructor(text, pos, color)
     {
@@ -304,7 +304,7 @@ function showReview(person, review, quit)
 // Demand: turning the time of day into trips
 
 // the day's traffic builds up, gently at first, with less per room as the tower gets big
-export const demandScale = ()=> (run.day <= EARLY_DEMAND.length ? EARLY_DEMAND[run.day - 1] : 1 + (run.day - EARLY_DEMAND.length) * .05) *
+const demandScale = ()=> (run.day <= EARLY_DEMAND.length ? EARLY_DEMAND[run.day - 1] : 1 + (run.day - EARLY_DEMAND.length) * .05) *
     min(1, (12 / allRooms().length) ** .6);
 
 export function spawnPeople(hour)
@@ -328,7 +328,7 @@ export function spawnPeople(hour)
 }
 
 // another occupied floor in the building, for trips inside it
-export function randomOtherFloor(floor)
+function randomOtherFloor(floor)
 {
     let other = floor;
     for (let tries = 6; tries-- && other === floor;)
@@ -336,7 +336,7 @@ export function randomOtherFloor(floor)
     return other === floor ? 0 : other;
 }
 
-export function spawnTrip(room, kind)
+function spawnTrip(room, kind)
 {
     const roomX = room.column.x + rand(1, ROOM_W - 1);
     const lobbyDoorX = ()=> rand() < .5 ? building.left + .8 : building.right - .8;

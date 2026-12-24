@@ -4,55 +4,41 @@
     you on a phone app that pays you for every trip. Spend it on better cabs, better
     signs and finally on machines that do your job, before the board loses patience.
 
-    game.js holds the day cycle, input, camera, HUD and menus. main.js starts the engine.
+    game.js holds the start of the game, the day cycle and the engine's callbacks. main.js
+    starts the engine.
 */
 
 import {
-    abs, cameraFit, cameraPos, cameraScale, clamp, Color, keyDirection, keyWasPressed, lerp,
-    mainCanvasSize, mainContext, min, mouseIsDown, mousePos, mousePosScreen, mouseWasPressed,
-    mouseWheel, paused, percent, setCameraPos, setCameraScale, setCanvasPixelRatio, setDebugKey,
-    setFontDefault, setSoundVolume, setTimeScale, smoothStep, TileInfo, timeDelta,
-    timeReal, toggleFullscreen, vec2,
+    clamp, keyWasPressed, lerp, min, paused, setCanvasPixelRatio, setDebugKey, setFontDefault,
+    setSoundVolume, setTimeScale, smoothStep, TileInfo, timeDelta, timeReal,
 } from 'littlejsengine';
 import {
-    building, cabs, clearCabs, clearCrowd, crowd, gameSpeed, gameState, run, selectedCab,
-    setGameState, setIcons, setSelectedCab, setSfx, sfx, stats,
+    building, cabs, clearCabs, clearCrowd, crowd, gameSpeed, gameState, run, setGameState, setIcons,
+    setSfx, sfx,
 } from './state.js';
-import {
-    CAB_H, CLOSING_GRACE, DAY_END_HOUR, DAY_START_HOUR, FLOOR_H, LANE_W, RUSH_HOURS,
-    SCENARIOS, START_TENANTS, TENANT_TYPES,
-} from './constants.js';
-import { applyScenario, makeDayReport, newRun, resetDayStats, submitReview } from './progress.js';
-import {
-    createBuilding, drawFloorNumber, floorLabel, floorY, overnightChanges, roomColumns,
-} from './building.js';
-import { clock, currentHour, formatClock, rushLabel, setGameSpeed } from './clock.js';
-import { box, hexColor } from './draw.js';
-import { currentHint, hint } from './hint.js';
-import { createAtmosphere, rooftopSteam, setEffects, updateAtmosphere } from './atmosphere.js';
-import { Person, spawnPeople } from './people.js';
-import { clearSavedRun, getSavedRun, restoreRun, saveRun } from './savedRun.js';
+import { CLOSING_GRACE, DAY_END_HOUR, SCENARIOS } from './constants.js';
+import { createAtmosphere, rooftopSteam, updateAtmosphere } from './atmosphere.js';
+import { createBuilding, floorY, overnightChanges } from './building.js';
 import { applyPendingConstruction, rebuildCabs } from './cabs.js';
-import {
-    drawPhone, mouseOverPhone, phone, phoneInput, phoneNotifyReview, phoneScreenWidth, uiHeading,
-    uiRound, uiText, uiWrap,
-} from './phone.js';
-import { levelPicture } from './levelCards.js';
-import { RADIUS, UI, UI_FONT } from './theme.js';
-import {
-    bindPauseKey, clearSubmenuStack, createHelpMenu, createMenu, createOptionsMenu,
-    createPauseMenu, createTitleMenu, getMenu, getSaveData, hideAllMenus, hideMenu, installAutoPause,
-    isPlaying, popMenu, pushMenu, quitToTitle, resetBestScore, saveDataInit, setPlaying,
-    showConfirmDialog, showGameOverDialog, showMenu, submitBestScore,
-} from './lib/menus.js';
+import { cameraInput, resetView, updateCamera } from './camera.js';
+import { clock, currentHour, setGameSpeed } from './clock.js';
+import { hint } from './hint.js';
+import { drawHud, drawTooltip } from './hud.js';
+import { createMenus } from './menuSetup.js';
+import { Person, spawnPeople } from './people.js';
+import { drawPhone } from './phone.js';
+import { phone, phoneInput, phoneNotifyReview } from './phoneState.js';
+import { applyScenario, makeDayReport, newRun, resetDayStats, submitReview } from './progress.js';
+import { clearSavedRun, getSavedRun, restoreRun, saveRun } from './savedRun.js';
+import { drawTargetHighlight, towerInput } from './towerInput.js';
 import { SoundGenerator } from './lib/gameFx.js';
+import {
+    bindPauseKey, getSaveData, isPlaying, quitToTitle, resetBestScore, saveDataInit, setPlaying,
+    showGameOverDialog, showMenu, submitBestScore,
+} from './lib/menus.js';
 import { DEFAULT_ICON_NAMES, drawToTexture, initDefaultAtlas } from './lib/textureGenerator.js';
 
-export let currentScenario = SCENARIOS[0]; // restarting plays this level again
-
-// camera state: the fit to the tower, eased, plus the player's zoom and pan
-export let fitScale = 20, fitPos = vec2(0, 10), viewZoom = 1, viewPan = vec2();
-export let dragLast;
+let currentScenario = SCENARIOS[0]; // restarting plays this level again
 
 ///////////////////////////////////////////////////////////////////////////////
 // The flow of a run
@@ -85,13 +71,12 @@ function beginPlay()
     hint.boarded = hint.shopOpened = false;
     phone.tab = 'feed';
     phone.unread = 0;
-    viewZoom = 1;
-    viewPan = vec2();
+    resetView();
     startDay();
     setPlaying(true);
 }
 
-export function clearTower()
+function clearTower()
 {
     for (const object of [...crowd, ...cabs])
         object.destroy();
@@ -99,7 +84,7 @@ export function clearTower()
     clearCabs();
 }
 
-export function startDay()
+function startDay()
 {
     setGameState('day');
     clock.day = clock.closing = clock.night = 0;
@@ -112,14 +97,7 @@ export function startDay()
     sfx.morning.play(undefined, .5);
 }
 
-// what the level picker shows, worked out from the level so it cannot go out of date
-export function scenarioLabel(scenario)
-{
-    const count = scenario.cabs || 1;
-    return `${scenario.name}\nDay ${scenario.day || 1}, ${scenario.floors || START_TENANTS.length + 1} floors\n${count}${scenario.auto ? ' auto' : ''} cab${count > 1 ? 's' : ''}`;
-}
-
-export const scenarioIsStandard = ()=> run.scenario === SCENARIOS[0];
+const scenarioIsStandard = ()=> run.scenario === SCENARIOS[0];
 
 export function finishDay()
 {
@@ -170,7 +148,20 @@ export function startNextDay()
     startDay();
 }
 
+// the empty morning tower behind the title menu
+export function backToAttract()
+{
+    clearTower();
+    newRun();
+    createBuilding();
+    rebuildCabs();
+    setGameState('title');
+    setGameSpeed(1);
+}
+
 ///////////////////////////////////////////////////////////////////////////////
+// Setup
+
 export function gameInit()
 {
     setCanvasPixelRatio(Math.min(devicePixelRatio, 2));
@@ -181,7 +172,7 @@ export function gameInit()
     initSave();
     backToAttract();
     createAtmosphere(drawTargetHighlight);
-    createMenus();
+    createMenus({startRun, continueRun, backToAttract});
     showMenu('title');
 }
 
@@ -231,113 +222,9 @@ export function initSave()
         resetBestScore();
 }
 
-// starting over replaces the saved run, so ask first if there are finished days to lose
-function confirmNewRun(onYes)
-{
-    const saved = getSavedRun();
-    if (!saved || saved.day === saved.startDay)
-        return onYes();
-    showConfirmDialog({
-        title:   'START OVER?',
-        message: `This replaces your saved run, now on day ${saved.day}.`,
-        onYes,
-    });
-}
-
-function refreshContinue()
-{
-    const saved = getSavedRun(), button = getMenu('title').getItem('continue');
-    button.setVisible(!!saved);
-    saved && button.setLabel(`CONTINUE DAY ${saved.day}`);
-}
-
-function createMenus()
-{
-    installAutoPause();
-
-    createTitleMenu({
-        title:      'VATOR MASTER',
-        subtitle:   'Going up. Eventually.',
-        playLabel:  'CLOCK IN',
-        onPlay:     ()=> confirmNewRun(()=> startRun(SCENARIOS[0])),
-        onShow:     refreshContinue,
-        revealOnClick: false,
-        showBest:   true,
-        formatBest: (n)=> n ? `Longest tenure: ${n} day${n > 1 ? 's' : ''}` : 'New on the job',
-        items:
-        [
-            {type:'button', id:'continue', label:'CONTINUE', onClick: ()=>
-            {
-                hideMenu('title');
-                continueRun();
-            }},
-            {type:'button', label:'LEVELS',      onClick: ()=> pushMenu('levels')},
-            {type:'button', label:'HOW TO PLAY', onClick: ()=> pushMenu('help')},
-            {type:'button', label:'OPTIONS',     onClick: ()=> pushMenu('options')},
-        ],
-    });
-    createMenu({
-        id:     'levels',
-        title:  'LEVELS',
-        onHide: popMenu,
-        items:
-        [
-            {type:'grid', columns: 3, cells: SCENARIOS.map((scenario)=>
-            ({
-                label: scenarioLabel(scenario), title: scenario.desc, earned: true,
-                onClick: ()=> confirmNewRun(()=>
-                {
-                    clearSubmenuStack();
-                    hideAllMenus();
-                    startRun(scenario);
-                }),
-            }))},
-            {type:'separator'},
-            {type:'button', label:'BACK', onClick: ()=> hideMenu('levels')},
-        ],
-    });
-    document.querySelectorAll('[data-menu-id="levels"] .ljs-grid-icon').forEach((icon, i)=>
-        icon.append(levelPicture(SCENARIOS[i], i)));
-    createHelpMenu({
-        title: 'HOW TO PLAY',
-        text:  'MOVE THE CABS\nClick a shaft at a floor to queue a stop. Click it again to cancel. Click a room to send the selected cab.\n\n' +
-               'READ THE SHAFT\nGold figures are riders who want that floor. Numbered badges are queued stops, in order.\n\n' +
-               'GET PAID\nFast trips earn stars, and stars earn money. Anyone who waits too long takes the stairs and leaves one star. Three warnings from the board and you are fired. Good days clear a warning.\n\n' +
-               'KEYS\n1 to 9 send a cab to the floor under the mouse. Tab picks the next cab. Space pauses. Wheel zooms, arrows, WASD or right-drag pan.\n\n' +
-               'The game saves each morning.',
-    });
-    createOptionsMenu({
-        extraItems:
-        [
-            {type:'toggle', label:'LIGHTING EFFECTS', value: true, persist:'effects', onChange: setEffects},
-            {type:'button', label:'FULLSCREEN', onClick: toggleFullscreen},
-        ],
-        showResetBest: true,
-        resetBestLabel: 'RESET LONGEST TENURE',
-    });
-    createPauseMenu({
-        onRestart: ()=> confirmNewRun(startRun),
-        onQuit:    ()=> quitToTitle(backToAttract),
-        extraItems:
-        [
-            {type:'button', label:'HOW TO PLAY', onClick: ()=> pushMenu('help')},
-            {type:'button', label:'OPTIONS',     onClick: ()=> pushMenu('options')},
-        ],
-    });
-}
-
-// the empty morning tower behind the title menu
-export function backToAttract()
-{
-    clearTower();
-    newRun();
-    createBuilding();
-    rebuildCabs();
-    setGameState('title');
-    setGameSpeed(1);
-}
-
 ///////////////////////////////////////////////////////////////////////////////
+// The engine calls these every frame
+
 export function gameUpdate()
 {
     if (gameState !== 'day')
@@ -356,7 +243,6 @@ export function gameUpdate()
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////
 export function gameUpdatePost()
 {
     updateCamera();
@@ -370,6 +256,7 @@ export function gameUpdatePost()
 
     phoneInput();
     towerInput();
+    cameraInput();
     bindPauseKey();
     if (keyWasPressed('Space') && gameState === 'day')
         setGameSpeed(gameSpeed ? 0 : 1);
@@ -377,7 +264,7 @@ export function gameUpdatePost()
 
 // Behind the title one cab goes about its evening. The menu pauses the game, so it is moved here.
 const TITLE_STOPS = [0, 3, 1, 4, 2, 5];
-export function animateTitle()
+function animateTitle()
 {
     const cab = cabs[0], legTime = 4.5, travel = .62;
     if (!cab.riders.length)
@@ -394,231 +281,14 @@ export function animateTitle()
     cab.doorOpen = clamp(Math.min(part - travel, 1 - part) * 12);
 }
 
-// which floor and cab the mouse is on, if any
-export function mouseTarget()
-{
-    const m = mousePos;
-    if (mouseOverPhone() || m.x < building.left - 2 || m.x > building.right || m.y < 0 || m.y >= floorY(building.floors))
-        return {};
-    const floor = Math.floor(m.y / FLOOR_H);
-    for (const cab of cabs)
-        if (abs(m.x - cab.pos.x) < LANE_W / 2)
-            return {floor, cab};
-    return {floor};
-}
-
-export function towerInput()
-{
-    const target = mouseTarget();
-
-    if (mouseWasPressed(0) && !mouseOverPhone() && target.floor !== undefined && gameState === 'day')
-    {
-        const cab = target.cab || cabs[selectedCab];
-        setSelectedCab(cab.index);
-        cab.command(target.floor);
-    }
-
-    // number keys send that cab to the hovered floor
-    for (let i = 0; i < min(cabs.length, 9); ++i)
-        if (keyWasPressed(`Digit${i + 1}`) && target.floor !== undefined && gameState === 'day')
-        {
-            setSelectedCab(i);
-            cabs[i].command(target.floor);
-        }
-    if (keyWasPressed('Tab'))
-        setSelectedCab((selectedCab + 1) % cabs.length);
-
-    // zoom at the mouse, and pan once zoomed in
-    if (mouseWheel && !mouseOverPhone())
-    {
-        const before = mousePos.copy();
-        viewZoom = clamp(viewZoom * (mouseWheel < 0 ? 1.15 : 1 / 1.15), 1, 5);
-        if (viewZoom === 1)
-            viewPan = vec2();
-        else
-            viewPan = viewPan.add(before.subtract(cameraPos).scale(mouseWheel < 0 ? .13 : -.15));
-    }
-    if (viewZoom > 1)
-    {
-        viewPan = viewPan.add(keyDirection().scale(.5 / viewZoom));
-        if (mouseIsDown(2))
-        {
-            if (dragLast)
-                viewPan = viewPan.subtract(mousePosScreen.subtract(dragLast).scale(1 / cameraScale).multiply(vec2(1, -1)));
-            dragLast = mousePosScreen.copy();
-        }
-        else
-            dragLast = undefined;
-    }
-}
-
-export function updateCamera()
-{
-    // pixels kept clear for the clock over the tower, or for the title menu beside it
-    const title = gameState === 'title';
-    const hudSpace = title ? 10 : HUD_H * phone.s + 18;
-    const menuSpace = title ? min(mainCanvasSize.x * .42, 520) : 0;
-    const top = floorY(building.floors) + 3.5, bottom = -5.4;
-    const center = vec2((building.left + building.right) / 2, (top + bottom) / 2);
-    const size = vec2(building.right - building.left + 5, top - bottom);
-
-    // the engine works out the fit, then the view eases to it
-    cameraFit(center, size, 0, {left: menuSpace, right: phoneScreenWidth(), top: hudSpace});
-    const targetScale = min(cameraScale, 46), targetPos = cameraPos.copy();
-    fitScale = lerp(fitScale, targetScale, .06);
-    fitPos = fitPos.lerp(targetPos, .06);
-
-    const halfExtra = size.scale(.5);
-    viewPan = vec2(clamp(viewPan.x, -halfExtra.x, halfExtra.x), clamp(viewPan.y, -halfExtra.y, halfExtra.y));
-    setCameraScale(fitScale * viewZoom);
-    setCameraPos(fitPos.add(viewPan));
-}
-
-///////////////////////////////////////////////////////////////////////////////
 export function gameRender()
 {
     updateAtmosphere(); // the world itself is drawn by its layers, see atmosphere.js
 }
 
-// the row under the mouse
-export function drawTargetHighlight()
-{
-    if (gameState === 'day' && !paused)
-    {
-        const target = mouseTarget();
-        if (target.floor !== undefined)
-        {
-            const y = floorY(target.floor);
-            box(building.left, y, building.right - building.left, FLOOR_H - .24, new Color(1, 1, 1, .1));
-            const cab = target.cab || cabs[selectedCab];
-            const x = cab.pos.x;
-            box(x - LANE_W / 2, y, LANE_W, FLOOR_H - .24, cab.cabColor.scale(1, .3));
-            drawFloorNumber(target.floor, hexColor(UI.gold));
-        }
-    }
-}
-
-///////////////////////////////////////////////////////////////////////////////
 export function gameRenderPost()
 {
     drawTooltip();
     drawHud();
     drawPhone(startNextDay);
-}
-
-const HUD_W = 372, HUD_H = 56;   // in phone units, so it grows with the phone
-
-export function drawHud()
-{
-    if (gameState === 'title')
-        return;
-    const ctx = mainContext, hour = currentHour(), scale = phone.s;
-    const width = (mainCanvasSize.x - phoneScreenWidth()) / scale, height = mainCanvasSize.y / scale;
-
-    ctx.save();
-    ctx.scale(scale, scale);
-
-    // the clock, top left over the sky
-    const panelW = min(width - 20, HUD_W);
-    uiRound(ctx, 10, 8, panelW, HUD_H, RADIUS.card, UI.overlay);
-    uiHeading(ctx, `DAY ${run.day}`, 24, 24, UI.gold);
-    uiText(ctx, formatClock(hour), 24, 45, 19, UI.text, 'left', 'bold');
-
-    const rush = rushLabel(hour), rushing = rush.includes('RUSH');
-    const barX = 126, barW = panelW - 130;
-    uiHeading(ctx, rush, barX, 24, rushing ? UI.bad : UI.soft);
-
-    // the day as a bar, with the rush hours marked and the part already gone filled in
-    const dayX = (at)=> barX + barW * percent(at, DAY_START_HOUR, DAY_END_HOUR);
-    uiRound(ctx, barX, 41, barW, 8, 4, UI.line);
-    for (const [from, to] of RUSH_HOURS)
-        uiRound(ctx, dayX(from), 41, dayX(to) - dayX(from), 8, 4, hour >= from && hour < to ? UI.bad : 'rgba(255,141,120,.45)');
-    uiRound(ctx, dayX(hour) - 2.5, 36, 5, 18, 2.5, UI.screen);
-    uiRound(ctx, dayX(hour) - 1.5, 37, 3, 16, 1.5, UI.text);
-
-    // coaching for the first days
-    const tip = currentHint();
-    if (tip && isPlaying() && !paused)
-    {
-        const lines = uiWrap(ctx, tip, min(width - 48, 400), 14, 'bold');
-        ctx.font = `bold 14px ${UI_FONT}`;
-        const tipW = lines.reduce((most, line)=> Math.max(most, ctx.measureText(line).width), 0) + 28;
-        const tipH = lines.length * 19 + 15;
-        uiRound(ctx, 10, 72, tipW, tipH, RADIUS.card, UI.overlay);
-        uiRound(ctx, 10, 80, 4, tipH - 16, 2, UI.gold);
-        lines.forEach((line, i)=> uiText(ctx, line, 26, 90 + i * 19, 14, UI.text, 'left', 'bold'));
-    }
-
-    // paused banner
-    if (gameState === 'day' && gameSpeed === 0 && !paused)
-    {
-        const cx = width / 2, cy = height / 2;
-        uiRound(ctx, cx - 105, cy - 36, 210, 72, RADIUS.card, UI.overlay);
-        uiText(ctx, 'Paused', cx, cy - 9, 24, UI.gold, 'center', 'bold');
-        uiText(ctx, 'Space to resume', cx, cy + 17, 13, UI.soft, 'center');
-    }
-    ctx.restore();
-}
-
-export function drawTooltip()
-{
-    if (paused || !isPlaying() || mouseOverPhone())
-        return;
-
-    // the nearest person under the mouse, or a cab's riders
-    let best, bestDistance = 1;
-    for (const person of crowd)
-    {
-        if (person.state === 'ride')
-            continue;
-        const distance = person.pos.add(vec2(0, .6)).distance(mousePos);
-        if (distance < bestDistance)
-            best = person, bestDistance = distance;
-    }
-
-    let title, detail;
-    if (best)
-    {
-        title = `${best.name} to floor ${floorLabel(best.dest)}`;
-        detail = `${best.vip ? 'VIP, ' : ''}${TENANT_TYPES[best.tenantType].label}`;
-        if (best.state === 'queue')
-            detail += `, waited ${best.waited.toFixed(0)}s`;
-    }
-    else
-    {
-        const target = mouseTarget();
-        if (target.cab && abs(mousePos.y - target.cab.pos.y - CAB_H / 2) < CAB_H / 2)
-        {
-            const floors = [...new Set(target.cab.riders.map(r=> floorLabel(r.dest)))];
-            title = `Cab ${target.cab.letter}`;
-            detail = `${target.cab.riders.length}/${stats.capacity} riders${floors.length ? ', going to ' + floors.join(' ') : ''}`;
-        }
-        else if (target.floor && !target.cab)
-        {
-            // whose room this is
-            const column = roomColumns().find(c=> mousePos.x > c.x && mousePos.x < c.x + c.w);
-            const room = column?.cells[target.floor];
-            if (room)
-            {
-                title = room.name || 'For lease';
-                detail = room.type ? `${TENANT_TYPES[room.type].label}, floor ${target.floor}` : `Floor ${target.floor}`;
-            }
-        }
-    }
-    if (!title)
-        return;
-
-    const ctx = mainContext, scale = phone.s;
-    ctx.save();
-    ctx.scale(scale, scale);
-    ctx.font = `bold 13px ${UI_FONT}`;
-    const titleW = ctx.measureText(title).width;
-    ctx.font = `12px ${UI_FONT}`;
-    const w = Math.max(titleW, ctx.measureText(detail).width) + 24, h = 42;
-    const x = min(mousePosScreen.x / scale + 14, (mainCanvasSize.x - phoneScreenWidth()) / scale - w - 4);
-    const y = min(mousePosScreen.y / scale + 14, mainCanvasSize.y / scale - h - 4);
-    uiRound(ctx, x, y, w, h, RADIUS.control, UI.overlay);
-    uiText(ctx, title, x + 12, y + 14, 13, UI.text, 'left', 'bold');
-    uiText(ctx, detail, x + 12, y + 30, 12, UI.soft);
-    ctx.restore();
 }

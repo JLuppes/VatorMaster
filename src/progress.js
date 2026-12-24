@@ -165,14 +165,14 @@ export function buyUpgrade(up)
 ///////////////////////////////////////////////////////////////////////////////
 // Reviews and payment
 
-export function payShareForStars(stars)
+function payShareForStars(stars)
 {
     const whole = clamp(Math.floor(stars), 0, 4);
     return lerp(PAY_BY_STARS[whole], PAY_BY_STARS[whole + 1], stars - whole);
 }
 
 // the pay multiplier for the building's reputation: .8 at 1 star to 1.25 at 5 stars
-export const reputationPay = ()=> lerp(.8, 1.25, (run.rating - 1) / 4);
+const reputationPay = ()=> lerp(.8, 1.25, (run.rating - 1) / 4);
 
 // a person finished their trip (or gave up), work out the stars and pay them out,
 // showing the review is up to the caller
@@ -254,7 +254,7 @@ export function submitReview(person, quit)
 ///////////////////////////////////////////////////////////////////////////////
 // End of the day books
 
-export const dailyBills = ()=> Math.round(MAINTENANCE.base + MAINTENANCE.perFloor * building.floors +
+const dailyBills = ()=> Math.round(MAINTENANCE.base + MAINTENANCE.perFloor * building.floors +
     MAINTENANCE.perCab * buildingCabCount() + MAINTENANCE.perShaft * (building.shafts.length - 1));
 
 export function makeDayReport()

@@ -16,7 +16,8 @@ export const constants = await import('../src/constants.js');
 export const progress = await import('../src/progress.js');
 export const game = await import('../src/game.js');
 const { Person } = await import('../src/people.js');
-const { drawPhone, phone } = await import('../src/phone.js');
+const { drawPhone } = await import('../src/phone.js');
+const { phone } = await import('../src/phoneState.js');
 export { phone };
 
 // The engine's random functions all use Math.random, so replacing it makes a whole test file repeatable.

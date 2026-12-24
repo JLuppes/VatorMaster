@@ -28,7 +28,7 @@ const SKY_KEYS =
     {h: 24,   top: '#0b1030', low: '#1a2147', light: '#4a5490'},
 ];
 
-export function skyColors(hour)
+function skyColors(hour)
 {
     let i = 0;
     while (i < SKY_KEYS.length - 2 && hour >= SKY_KEYS[i + 1].h)
