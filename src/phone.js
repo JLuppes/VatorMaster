@@ -5,12 +5,25 @@
     everything, as an immediate mode UI. Layout numbers are in phone units, 300 wide.
 */
 
-'use strict';
+import {
+    abs, clamp, lerp, mainCanvasSize, mainContext, max, min, mousePosScreen, mouseWasPressed,
+    mouseWheel, PI, timeDelta, vec2,
+} from 'littlejsengine';
+import { cabs, gameSpeed, gameState, run, sfx, stats, upgradeLevel } from './state.js';
+import {
+    CAB_COLORS, MAX_STRIKES, POLICIES, POLICY_SWITCH_COST, ratingFloorForDay, UPGRADE_CATS,
+    UPGRADES,
+} from './constants.js';
+import {
+    buyUpgrade, computeStats, currentPolicy, upgradeBlocked, upgradeCost, upgradeNextLevel,
+    upgradeVisible,
+} from './progress.js';
+import { currentHour, formatClock, markShopOpened, setGameSpeed, startNextDay } from './game.js';
 
-const PHONE_W = 300;
-const PHONE_FONT = '"Trebuchet MS", Verdana, sans-serif';
+export const PHONE_W = 300;
+export const PHONE_FONT = '"Trebuchet MS", Verdana, sans-serif';
 
-const phone =
+export const phone =
 {
     tab: 'feed',
     scroll: {feed: 0, shop: 0, control: 0, report: 0},
@@ -21,7 +34,7 @@ const phone =
     flash: 0,
 };
 
-function phoneLayout()
+export function phoneLayout()
 {
     phone.s = clamp(mainCanvasSize.y / 760, .62, 1.4);
     phone.s = min(phone.s, mainCanvasSize.x * .36 / PHONE_W);
@@ -30,14 +43,14 @@ function phoneLayout()
     phone.y = 8;
 }
 
-const phoneScreenWidth = ()=> (PHONE_W * phone.s + 16);
-const mouseOverPhone = ()=> mousePosScreen.x >= phone.x - 4;
+export const phoneScreenWidth = ()=> (PHONE_W * phone.s + 16);
+export const mouseOverPhone = ()=> mousePosScreen.x >= phone.x - 4;
 
 // mouse in phone units
-const phoneMouse = ()=> vec2((mousePosScreen.x - phone.x) / phone.s, (mousePosScreen.y - phone.y) / phone.s);
+export const phoneMouse = ()=> vec2((mousePosScreen.x - phone.x) / phone.s, (mousePosScreen.y - phone.y) / phone.s);
 
 // called while the game updates, as clicks and the wheel only last for one update
-function phoneInput()
+export function phoneInput()
 {
     if (mouseWasPressed(0) && mouseOverPhone())
         phone.click = phoneMouse();
@@ -49,7 +62,7 @@ function phoneInput()
     phone.flash = max(0, phone.flash - timeDelta * 2);
 }
 
-function phoneNotifyReview(review)
+export function phoneNotifyReview(review)
 {
     if (phone.tab !== 'feed')
         ++phone.unread;
@@ -57,7 +70,7 @@ function phoneNotifyReview(review)
     phone.scroll.feed = phone.scroll.feed > 0 ? phone.scroll.feed + 50 : 0; // keep reading where you were
 }
 
-function phoneTakeClick(x, y, w, h)
+export function phoneTakeClick(x, y, w, h)
 {
     const c = phone.click;
     if (!c || c.x < x || c.x > x + w || c.y < y || c.y > y + h)
@@ -71,7 +84,7 @@ function phoneTakeClick(x, y, w, h)
 ///////////////////////////////////////////////////////////////////////////////
 // Canvas helpers
 
-function uiRound(ctx, x, y, w, h, r, fill, stroke, strokeWidth = 1)
+export function uiRound(ctx, x, y, w, h, r, fill, stroke, strokeWidth = 1)
 {
     ctx.beginPath();
     ctx.roundRect(x, y, w, h, r);
@@ -88,7 +101,7 @@ function uiRound(ctx, x, y, w, h, r, fill, stroke, strokeWidth = 1)
     }
 }
 
-function uiText(ctx, text, x, y, size, color, align = 'left', weight = '')
+export function uiText(ctx, text, x, y, size, color, align = 'left', weight = '')
 {
     ctx.font = `${weight} ${size}px ${PHONE_FONT}`;
     ctx.fillStyle = color;
@@ -97,8 +110,8 @@ function uiText(ctx, text, x, y, size, color, align = 'left', weight = '')
     ctx.fillText(text, x, y);
 }
 
-const uiWrapCache = new Map;
-function uiWrap(ctx, text, width, size, weight = '')
+export const uiWrapCache = new Map;
+export function uiWrap(ctx, text, width, size, weight = '')
 {
     const key = `${size}|${width}|${weight}|${text}`;
     let lines = uiWrapCache.get(key);
@@ -125,14 +138,14 @@ function uiWrap(ctx, text, width, size, weight = '')
     return lines;
 }
 
-function uiParagraph(ctx, text, x, y, width, size, color, lineHeight = size * 1.28, weight = '')
+export function uiParagraph(ctx, text, x, y, width, size, color, lineHeight = size * 1.28, weight = '')
 {
     const lines = uiWrap(ctx, text, width, size, weight);
     lines.forEach((line, i)=> uiText(ctx, line, x, y + i * lineHeight, size, color, 'left', weight));
     return lines.length * lineHeight;
 }
 
-function uiStarPath(ctx, cx, cy, r)
+export function uiStarPath(ctx, cx, cy, r)
 {
     ctx.beginPath();
     for (let i = 0; i < 10; ++i)
@@ -144,7 +157,7 @@ function uiStarPath(ctx, cx, cy, r)
 }
 
 // five stars, filled to a fraction
-function uiStars(ctx, x, y, size, value, onColor = '#ffd166', offColor = 'rgba(255,255,255,.16)')
+export function uiStars(ctx, x, y, size, value, onColor = '#ffd166', offColor = 'rgba(255,255,255,.16)')
 {
     const gap = size * 1.12;
     for (let i = 0; i < 5; ++i)
@@ -167,7 +180,7 @@ function uiStars(ctx, x, y, size, value, onColor = '#ffd166', offColor = 'rgba(2
     }
 }
 
-function uiButton(ctx, x, y, w, h, label, options = {})
+export function uiButton(ctx, x, y, w, h, label, options = {})
 {
     const {enabled = true, accent = '#ffc64a', textColor = '#1a1f2e', size = 13, ghost = false} = options;
     const m = phoneMouse();
@@ -188,7 +201,7 @@ function uiButton(ctx, x, y, w, h, label, options = {})
 }
 
 // a row of buttons with one chosen, returns the index if a different one was clicked
-function uiSegments(ctx, x, y, w, h, labels, current, enabled = true)
+export function uiSegments(ctx, x, y, w, h, labels, current, enabled = true)
 {
     const each = w / labels.length;
     uiRound(ctx, x, y, w, h, 7, 'rgba(255,255,255,.07)');
@@ -212,7 +225,7 @@ function uiSegments(ctx, x, y, w, h, labels, current, enabled = true)
 ///////////////////////////////////////////////////////////////////////////////
 // The whole phone
 
-function drawPhone()
+export function drawPhone()
 {
     phoneLayout();
     const ctx = mainContext;
@@ -289,20 +302,20 @@ function drawPhone()
     phone.click = undefined; // a click on nothing is used up
 }
 
-function mixHex(amount)
+export function mixHex(amount)
 {
     const mix = (a, b)=> Math.round(lerp(a, b, amount));
     return `rgb(${mix(23, 92)},${mix(28, 74)},${mix(42, 18)})`;
 }
 
-function affordableCount()
+export function affordableCount()
 {
     if (gameState === 'title')
         return 0;
     return UPGRADES.filter(up=> upgradeVisible(up) && !upgradeBlocked(up) && run.money >= upgradeCost(up)).length;
 }
 
-function drawSpeedButtons(ctx, W)
+export function drawSpeedButtons(ctx, W)
 {
     const labels = ['II', '1x', '2x', '3x'];
     const x = W - 122;
@@ -310,7 +323,7 @@ function drawSpeedButtons(ctx, W)
     picked >= 0 && setGameSpeed(picked);
 }
 
-function uiSpeedSegments(ctx, x, y, w, h, labels, current)
+export function uiSpeedSegments(ctx, x, y, w, h, labels, current)
 {
     const each = w / labels.length;
     let picked = -1;
@@ -325,7 +338,7 @@ function uiSpeedSegments(ctx, x, y, w, h, labels, current)
     return picked;
 }
 
-function drawTabContent(ctx, top, bottom, W)
+export function drawTabContent(ctx, top, bottom, W)
 {
     ctx.save();
     ctx.beginPath();
@@ -364,7 +377,7 @@ function drawTabContent(ctx, top, bottom, W)
 ///////////////////////////////////////////////////////////////////////////////
 // FEED tab
 
-function drawFeed(ctx, y, W, top, bottom)
+export function drawFeed(ctx, y, W, top, bottom)
 {
     // today so far
     const today = run.today, reviews = today.trips + today.quits;
@@ -409,7 +422,7 @@ function drawFeed(ctx, y, W, top, bottom)
 ///////////////////////////////////////////////////////////////////////////////
 // UPGRADES tab
 
-function drawShop(ctx, y, W, top, bottom)
+export function drawShop(ctx, y, W, top, bottom)
 {
     let rowY = y;
     for (const cat of UPGRADE_CATS)
@@ -456,7 +469,7 @@ function drawShop(ctx, y, W, top, bottom)
 ///////////////////////////////////////////////////////////////////////////////
 // CONTROL tab
 
-function drawControl(ctx, y, W)
+export function drawControl(ctx, y, W)
 {
     let rowY = y;
     const section = (label)=>
@@ -534,7 +547,7 @@ function drawControl(ctx, y, W)
 ///////////////////////////////////////////////////////////////////////////////
 // REPORT tab, at night
 
-function drawReport(ctx, y, W)
+export function drawReport(ctx, y, W)
 {
     const report = run.report;
     if (!report)

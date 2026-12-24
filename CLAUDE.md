@@ -1,0 +1,1 @@
+This game is part of the LittleJS pack. Its rules, guard and skills load only when a session starts in the pack's top folder, two folders up from here. If your working folder is this game's folder, stop and tell the user to reopen the session there.

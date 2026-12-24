@@ -1,0 +1,9 @@
+# Runs the published image on http://localhost:8080.
+# IMAGE_TAG picks another version, such as v1.0.0. PORT picks another port.
+# If the image can't be pulled, Compose builds it from this folder instead.
+services:
+  game:
+    image: ghcr.io/gamezonejr/vator-master:${IMAGE_TAG:-latest}
+    build: .
+    ports:
+      - "${PORT:-8080}:80"

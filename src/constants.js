@@ -4,43 +4,44 @@
     tenants and their demand, the upgrade catalog, and review text.
 */
 
-'use strict';
+import { min } from 'littlejsengine';
+import { upgradeLevel } from './state.js';
 
 ///////////////////////////////////////////////////////////////////////////////
 // World geometry, in world units (a person is about 1.2 tall)
 
-const FLOOR_H     = 3;      // floor to floor height
-const ROOM_W      = 7;      // width of one rentable room
-const LANE_W      = 2.1;    // width of one cab lane in a shaft
-const CAB_W       = 1.8;
-const CAB_H       = 2.45;
-const WALK_SPEED  = 2.4;    // units per second
-const MAX_LANES   = 3;      // cabs per shaft
-const MAX_FLOORS  = 30;
+export const FLOOR_H     = 3;      // floor to floor height
+export const ROOM_W      = 7;      // width of one rentable room
+export const LANE_W      = 2.1;    // width of one cab lane in a shaft
+export const CAB_W       = 1.8;
+export const CAB_H       = 2.45;
+export const WALK_SPEED  = 2.4;    // units per second
+export const MAX_LANES   = 3;      // cabs per shaft
+export const MAX_FLOORS  = 30;
 
 ///////////////////////////////////////////////////////////////////////////////
 // Day timing
 
-const DAY_START_HOUR = 7;
-const DAY_END_HOUR   = 19;
-const DAY_SECONDS    = 150;  // real seconds in a working day at normal speed
-const CLOSING_GRACE  = 14;   // seconds after closing time to finish the last trips
+export const DAY_START_HOUR = 7;
+export const DAY_END_HOUR   = 19;
+export const DAY_SECONDS    = 150;  // real seconds in a working day at normal speed
+export const CLOSING_GRACE  = 14;   // seconds after closing time to finish the last trips
 
 ///////////////////////////////////////////////////////////////////////////////
 // Economy and rating
 
-const START_MONEY   = 120;
-const START_RATING  = 3.5;
-const VIP_FEE_MULT  = 6;     // a VIP pays this many times their tenant's fee
-const VIP_INFLUENCE = 3.5;    // a VIP review moves the building rating this much more
-const RATING_RATE   = .01;   // how far one review moves the rating
-const MAX_STRIKES   = 3;     // board warnings before you are fired
+export const START_MONEY   = 120;
+export const START_RATING  = 3.5;
+export const VIP_FEE_MULT  = 6;     // a VIP pays this many times their tenant's fee
+export const VIP_INFLUENCE = 3.5;    // a VIP review moves the building rating this much more
+export const RATING_RATE   = .01;   // how far one review moves the rating
+export const MAX_STRIKES   = 3;     // board warnings before you are fired
 
 // lowest building rating the board accepts at the end of a given day
-const ratingFloorForDay = (day)=> min(1.8 + day * .07, 3.4);
+export const ratingFloorForDay = (day)=> min(1.8 + day * .07, 3.4);
 
 // star rating to share of the fee actually tipped through the app
-const PAY_BY_STARS = [0, 0, .7, 1.6, 2.6, 3.9]; // index is whole stars, values between are blended
+export const PAY_BY_STARS = [0, 0, .7, 1.6, 2.6, 3.9]; // index is whole stars, values between are blended
 
 ///////////////////////////////////////////////////////////////////////////////
 // Tenants
@@ -53,7 +54,7 @@ const PAY_BY_STARS = [0, 0, .7, 1.6, 2.6, 3.9]; // index is whole stars, values 
 // patience is how many seconds someone will stand at the doors before taking the stairs
 // vip is the chance that any one trip is a VIP
 
-const TENANT_TYPES =
+export const TENANT_TYPES =
 {
     apartment:
     {
@@ -159,7 +160,7 @@ const TENANT_TYPES =
 };
 
 // Building the tower starts as: floor 1 up, [left room, right room]
-const START_TENANTS =
+export const START_TENANTS =
 [
     ['cafe',      'apartment'],
     ['office',    'apartment'],
@@ -169,10 +170,10 @@ const START_TENANTS =
 ];
 
 // The traffic of the first days, one cab has to be able to cope. After these it grows a little each day.
-const EARLY_DEMAND = [.32, .4, .5, .64, .8, 1];
+export const EARLY_DEMAND = [.32, .4, .5, .64, .8, 1];
 
 // What the owners do overnight, keyed by the day that is about to start.
-const GROWTH_PLAN =
+export const GROWTH_PLAN =
 {
     3:  {floors: 1},
     4:  {vip: true},
@@ -193,7 +194,7 @@ const GROWTH_PLAN =
 // Levels are bought in order. stats in progress.js turns levels into numbers.
 // needs() hides an upgrade until it makes sense.
 
-const UPGRADE_CATS =
+export const UPGRADE_CATS =
 [
     {id:'cab',    label:'CABS'},
     {id:'floor',  label:'FLOORS & SIGNS'},
@@ -201,7 +202,7 @@ const UPGRADE_CATS =
     {id:'bank',   label:'SHAFTS'},
 ];
 
-const UPGRADES =
+export const UPGRADES =
 [
     {id:'brakes', cat:'cab', levels:
     [
@@ -277,12 +278,12 @@ const UPGRADES =
     ]},
 ];
 
-const MAINTENANCE = {base: 15, perFloor: 5, perCab: 14, perShaft: 30};
+export const MAINTENANCE = {base: 15, perFloor: 5, perCab: 14, perShaft: 30};
 
 ///////////////////////////////////////////////////////////////////////////////
 // Clientele policy, the pros and cons choice about who the building is for
 
-const POLICIES =
+export const POLICIES =
 [
     {
         id: 'equal', name: 'Equal', desc: 'Everyone pays and waits by the same rules.',
@@ -299,7 +300,7 @@ const POLICIES =
         vipPay: .6, vipInfluence: .5, vipPatience: .8, regPay: 1.25, regPatience: 1.1,
     },
 ];
-const POLICY_SWITCH_COST = 100;
+export const POLICY_SWITCH_COST = 100;
 
 ///////////////////////////////////////////////////////////////////////////////
 // Levels for the picker, the first is the real start of the game. Leave out a field for the
@@ -307,7 +308,7 @@ const POLICY_SWITCH_COST = 100;
 //   day, money, floors, widen (times the tower has annexed its neighbors), shafts, cabs (in total),
 //   levels (upgrade levels by id), auto (every cab starts in AUTO)
 
-const SCENARIOS =
+export const SCENARIOS =
 [
     {
         id: 'dayOne', name: 'Day One',
@@ -347,16 +348,16 @@ const SCENARIOS =
 ///////////////////////////////////////////////////////////////////////////////
 // Colors for cabs, cycled as cabs are added
 
-const CAB_COLORS = ['#ffd166', '#7bdff2', '#f7a6c4', '#b5e48c', '#cdb4ff', '#ffad7a', '#9ad1ff', '#e9edc9'];
-const CAB_LETTERS = 'ABCDEFGHIJKL';
+export const CAB_COLORS = ['#ffd166', '#7bdff2', '#f7a6c4', '#b5e48c', '#cdb4ff', '#ffad7a', '#9ad1ff', '#e9edc9'];
+export const CAB_LETTERS = 'ABCDEFGHIJKL';
 
 ///////////////////////////////////////////////////////////////////////////////
 // The app's reviews
 
-const FIRST_NAMES = ['Dana','Marcus','Priya','Tom','Lena','Omar','Jules','Ana','Kit','Noor','Sam','Hugo','Ivy','Raj','Mei','Cole','Tess','Ravi','Gwen','Abe','Zoe','Luis','Nell','Theo'];
-const LAST_INITIALS = 'ABCDEFGHJKLMNPRSTVWZ';
+export const FIRST_NAMES = ['Dana','Marcus','Priya','Tom','Lena','Omar','Jules','Ana','Kit','Noor','Sam','Hugo','Ivy','Raj','Mei','Cole','Tess','Ravi','Gwen','Abe','Zoe','Luis','Nell','Theo'];
+export const LAST_INITIALS = 'ABCDEFGHJKLMNPRSTVWZ';
 
-const REVIEW_TEXT =
+export const REVIEW_TEXT =
 {
     fast:    ['Barely had to wait!', 'Door to door in no time.', 'Now THAT is an elevator.', 'Smooth. Fast. Perfect.', 'Honestly impressed.'],
     fine:    ['Got me there.', 'No complaints.', 'Decent ride.', 'Fine, I guess.', 'It is an elevator.'],

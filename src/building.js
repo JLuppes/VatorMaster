@@ -4,16 +4,22 @@
     cutaway view. Columns run left to right and each room column holds a room per floor.
 */
 
-'use strict';
-
-let building;
-let icons; // name to TileInfo from initDefaultAtlas
+import {
+    abs, cameraPos, Color, drawRect, drawRectGradient, drawText, drawTile, getCameraSize,
+    hsl, isOverlapping, lerp, max, mod, percent, PI, rand, randInt, RandomGenerator, randPick,
+    randWeighted, time, vec2, WHITE,
+} from 'littlejsengine';
+import { building, icons, run, setBuilding, stats } from './state.js';
+import {
+    FLOOR_H, GROWTH_PLAN, LANE_W, MAX_FLOORS, ROOM_W, START_TENANTS, TENANT_TYPES,
+} from './constants.js';
+import { currentHour } from './game.js';
 
 ///////////////////////////////////////////////////////////////////////////////
 // Small color helpers, colors are made once and kept
 
-const colorCache = new Map;
-function hexColor(hex)
+export const colorCache = new Map;
+export function hexColor(hex)
 {
     let color = colorCache.get(hex);
     if (!color)
@@ -22,7 +28,7 @@ function hexColor(hex)
 }
 
 // draw a rect given its left edge and bottom
-function box(x, y, w, h, color)
+export function box(x, y, w, h, color)
 {
     drawRect(vec2(x + w / 2, y + h / 2), vec2(w, h), color);
 }
@@ -30,16 +36,15 @@ function box(x, y, w, h, color)
 ///////////////////////////////////////////////////////////////////////////////
 // Creating the building, it always starts small and a level grows it from there
 
-function createBuilding()
+export function createBuilding()
 {
-    building =
-    {
+    setBuilding({
         floors:   START_TENANTS.length + 1,
         columns:  [],
         shafts:   [],
         left:     0,
         right:    0,
-    };
+    });
 
     // one shaft between two rooms
     const left  = addRoomColumn(false);
@@ -55,7 +60,7 @@ function createBuilding()
     layoutBuilding();
 }
 
-function makeRoom(column, floor)
+export function makeRoom(column, floor)
 {
     return {
         column, floor,
@@ -67,7 +72,7 @@ function makeRoom(column, floor)
     };
 }
 
-function addRoomColumn(atEnd)
+export function addRoomColumn(atEnd)
 {
     const column = {kind: 'room', x: 0, w: ROOM_W, cells: []};
     for (let floor = 0; floor < (building.floors); ++floor)
@@ -76,7 +81,7 @@ function addRoomColumn(atEnd)
     return column;
 }
 
-function addShaftColumn(cabCount)
+export function addShaftColumn(cabCount)
 {
     const shaft = {id: building.shafts.length, cabCount, x: 0, w: 0, queues: [], cabs: []};
     building.shafts.push(shaft);
@@ -84,7 +89,7 @@ function addShaftColumn(cabCount)
     return shaft;
 }
 
-function setTenant(room, type)
+export function setTenant(room, type)
 {
     room.type = type;
     room.name = type ? randPick(TENANT_TYPES[type].names) : '';
@@ -93,7 +98,7 @@ function setTenant(room, type)
 }
 
 // work out x for every column, centered on 0
-function layoutBuilding()
+export function layoutBuilding()
 {
     for (const column of building.columns)
         if (column.kind === 'shaft')
@@ -117,13 +122,13 @@ function layoutBuilding()
             shaft.queues.push([]);
 }
 
-const floorY = (floor)=> floor * FLOOR_H;
-const laneX = (shaft, lane)=> shaft.x - shaft.w / 2 + .25 + LANE_W * (lane + .5);
-const buildingCabCount = ()=> building.shafts.reduce((sum, s)=> sum + s.cabCount, 0);
-const floorLabel = (floor)=> floor ? '' + floor : 'L';
-const roomColumns = ()=> building.columns.filter(c=> c.kind === 'room');
+export const floorY = (floor)=> floor * FLOOR_H;
+export const laneX = (shaft, lane)=> shaft.x - shaft.w / 2 + .25 + LANE_W * (lane + .5);
+export const buildingCabCount = ()=> building.shafts.reduce((sum, s)=> sum + s.cabCount, 0);
+export const floorLabel = (floor)=> floor ? '' + floor : 'L';
+export const roomColumns = ()=> building.columns.filter(c=> c.kind === 'room');
 
-function allRooms()
+export function allRooms()
 {
     const rooms = [];
     for (const column of roomColumns())
@@ -135,7 +140,7 @@ function allRooms()
 ///////////////////////////////////////////////////////////////////////////////
 // Choosing tenants, and how the building changes overnight
 
-function pickTenantType(floor)
+export function pickTenantType(floor)
 {
     const height = floor / max(building.floors - 1, 1);
     const types = ['apartment', 'office'], weights = [5, 5];
@@ -157,7 +162,7 @@ function pickTenantType(floor)
     return randWeighted(types, weights);
 }
 
-function addFloors(count)
+export function addFloors(count)
 {
     const news = [];
     for (let i = 0; i < count && building.floors < MAX_FLOORS; ++i)
@@ -175,7 +180,7 @@ function addFloors(count)
     return news;
 }
 
-function widenBuilding()
+export function widenBuilding()
 {
     for (const atEnd of [false, true])
     {
@@ -188,7 +193,7 @@ function widenBuilding()
 }
 
 // tenants react to how the day went
-function tenantTurnover()
+export function tenantTurnover()
 {
     const news = [];
     let changes = 0;
@@ -236,7 +241,7 @@ function tenantTurnover()
     return news;
 }
 
-function shuffleInPlace(items)
+export function shuffleInPlace(items)
 {
     for (let i = items.length - 1; i > 0; --i)
     {
@@ -247,7 +252,7 @@ function shuffleInPlace(items)
 }
 
 // run at night, after the last person has gone
-function overnightChanges()
+export function overnightChanges()
 {
     const news = [];
     const plan = GROWTH_PLAN[run.day + 1] || (run.day > 14 && run.day % 2 ? {floors: 2} : {});
@@ -272,7 +277,7 @@ function overnightChanges()
 ///////////////////////////////////////////////////////////////////////////////
 // Hour of the day to sky colors
 
-const SKY_KEYS =
+export const SKY_KEYS =
 [
     {h: 0,    top: '#0b1030', low: '#1a2147'},
     {h: 5.5,  top: '#101a42', low: '#2d2f5e'},
@@ -284,7 +289,7 @@ const SKY_KEYS =
     {h: 24,   top: '#0b1030', low: '#1a2147'},
 ];
 
-function skyColors(hour)
+export function skyColors(hour)
 {
     let i = 0;
     while (i < SKY_KEYS.length - 2 && hour >= SKY_KEYS[i + 1].h)
@@ -298,12 +303,12 @@ function skyColors(hour)
 }
 
 // 0 in full daylight, 1 at full night
-const nightAmount = (hour)=> hour < 12 ? percent(hour, 7.5, 5.5) : percent(hour, 18, 20);
+export const nightAmount = (hour)=> hour < 12 ? percent(hour, 7.5, 5.5) : percent(hour, 18, 20);
 
 ///////////////////////////////////////////////////////////////////////////////
 // Backdrop: sky, sun, skyline, street
 
-function drawBackdrop(hour)
+export function drawBackdrop(hour)
 {
     const view = getCameraSize().scale(1.15);
     const sky = skyColors(hour);
@@ -398,7 +403,7 @@ function drawBackdrop(hour)
 ///////////////////////////////////////////////////////////////////////////////
 // The tower itself
 
-function drawTower(hour)
+export function drawTower(hour)
 {
     const left = building.left, right = building.right;
     const top = floorY(building.floors);
@@ -446,12 +451,12 @@ function drawTower(hour)
         drawText(floorLabel(floor), vec2(left - 1, floorY(floor) + 1.3), 1.1, hexColor('#fff'), .12, hexColor('#1c2230'));
 }
 
-function isOnScreenBox(x, y, w, h)
+export function isOnScreenBox(x, y, w, h)
 {
     return isOverlapping(vec2(x + w / 2, y + h / 2), vec2(w, h), cameraPos, getCameraSize());
 }
 
-function drawShaft(shaft, top, night)
+export function drawShaft(shaft, top, night)
 {
     const left = shaft.x - shaft.w / 2;
     box(left, 0, shaft.w, top, hexColor('#1e2330'));
@@ -512,7 +517,7 @@ function drawShaft(shaft, top, night)
 }
 
 // the room's own furniture, drawn with simple rects, seeded so each stays the same
-function drawRoom(room, x, y, night)
+export function drawRoom(room, x, y, night)
 {
     if (!room.floor)
         return drawLobbyRoom(room, x, y, night);
@@ -644,7 +649,7 @@ function drawRoom(room, x, y, night)
         drawText('!', vec2(x + ROOM_W - .4, y + 2.5), .8, hexColor('#e0402f'), .08, hexColor('#fff'));
 }
 
-function drawLobbyRoom(room, x, y, night)
+export function drawLobbyRoom(room, x, y, night)
 {
     const h = FLOOR_H - .14;
     box(x, y, ROOM_W, h, hexColor('#d7c6a3').lerp(hexColor('#ffca7a'), night * .2));

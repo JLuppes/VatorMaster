@@ -5,12 +5,21 @@
     riders' floors and sort the stops into a sweep, and Auto Dispatch answers hall calls.
 */
 
-'use strict';
+import {
+    abs, clamp, Color, drawRect, drawText, drawTile, EngineObject, lerp, max, min, mod,
+    randInt, time, timeDelta, timeReal, vec2,
+} from 'littlejsengine';
+import {
+    building, cabs, icons, run, selectedCab, setCabs, setSelectedCab, sfx, stats, upgradeLevel,
+} from './state.js';
+import { CAB_COLORS, CAB_H, CAB_LETTERS, CAB_W, FLOOR_H, MAX_LANES } from './constants.js';
+import {
+    addRoomColumn, addShaftColumn, box, floorY, hexColor, laneX, layoutBuilding, pickTenantType,
+    setTenant,
+} from './building.js';
+import { markFirstBoarding } from './game.js';
 
-let cabs = [];
-let selectedCab = 0; // index of the cab that takes clicks outside of any lane
-
-class Cab extends EngineObject
+export class Cab extends EngineObject
 {
     constructor(shaft, lane, index, config)
     {
@@ -504,12 +513,12 @@ class Cab extends EngineObject
 }
 
 // build (or rebuild) every cab from the shafts, at night
-function rebuildCabs()
+export function rebuildCabs()
 {
     run.cabConfigs = run.cabConfigs || [];
     for (const cab of cabs)
         cab.destroy();
-    cabs = [];
+    setCabs([]);
     for (const shaft of building.shafts)
     {
         shaft.cabs = [];
@@ -520,11 +529,11 @@ function rebuildCabs()
             cabs.push(new Cab(shaft, lane, index, run.cabConfigs[index]));
         }
     }
-    selectedCab = min(selectedCab, cabs.length - 1);
+    setSelectedCab(min(selectedCab, cabs.length - 1));
 }
 
 // apply structural purchases, once the tower is empty
-function applyPendingConstruction()
+export function applyPendingConstruction()
 {
     for (const id of run.pending)
     {

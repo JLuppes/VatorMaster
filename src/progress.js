@@ -4,15 +4,20 @@
     and the end of day books.
 */
 
-'use strict';
+import { abs, clamp, lerp, particleEffect, randPick, vec2 } from 'littlejsengine';
+import { building, cabs, gameState, run, setRun, sfx, stats, upgradeLevel } from './state.js';
+import {
+    MAINTENANCE, MAX_LANES, MAX_STRIKES, PAY_BY_STARS, POLICIES, RATING_RATE, ratingFloorForDay,
+    REVIEW_TEXT, START_MONEY, START_RATING, TENANT_TYPES, VIP_FEE_MULT, VIP_INFLUENCE,
+} from './constants.js';
+import { addFloors, buildingCabCount, roomColumns, setTenant, widenBuilding } from './building.js';
+import { FloatText } from './people.js';
+import { applyPendingConstruction } from './cabs.js';
+import { phoneNotifyReview } from './phone.js';
 
-let run;        // everything about the current game
-let stats = {}; // numbers derived from upgrades, see computeStats
-
-function newRun()
+export function newRun()
 {
-    run =
-    {
+    setRun({
         day:          1,
         money:        START_MONEY,
         rating:       START_RATING,
@@ -30,19 +35,17 @@ function newRun()
         feed:         [],         // newest first
         report:       undefined,  // last end of day report
         news:         [],         // what changed overnight
-    };
+    });
     resetDayStats();
     computeStats();
 }
 
-function resetDayStats()
+export function resetDayStats()
 {
     run.today = {trips: 0, quits: 0, starSum: 0, income: 0, vipTrips: 0, vipStarSum: 0, waitSum: 0, best: undefined, worst: undefined};
 }
 
-const upgradeLevel = (id)=> run.levels[id] || 0;
-
-function computeStats()
+export function computeStats()
 {
     const L = upgradeLevel;
     stats.speed      = [2.7, 3.5, 4.6, 5.8, 7.5][L('cables')];
@@ -68,10 +71,10 @@ function computeStats()
     stats.minDwell   = [.25, .6, 1.4][stats.tuning ? run.dwell : 1];
 }
 
-const currentPolicy = ()=> POLICIES[run.policy];
+export const currentPolicy = ()=> POLICIES[run.policy];
 
 // move a new run and its small tower on to where a level starts, run once they both exist
-function applyScenario(scenario)
+export function applyScenario(scenario)
 {
     run.scenario = scenario;
     run.startDay = run.day = scenario.day || 1;
@@ -102,13 +105,13 @@ function applyScenario(scenario)
 ///////////////////////////////////////////////////////////////////////////////
 // Upgrade shop
 
-function upgradeNextLevel(up)
+export function upgradeNextLevel(up)
 {
     // repeat upgrades use their one level forever, with a rising price
     return up.repeat ? up.levels[0] : up.levels[upgradeLevel(up.id)];
 }
 
-function upgradeCost(up)
+export function upgradeCost(up)
 {
     const level = upgradeNextLevel(up);
     if (!level)
@@ -121,7 +124,7 @@ function upgradeCost(up)
 }
 
 // can this be bought at all right now, ignoring the price? a reason string if it cannot
-function upgradeBlocked(up)
+export function upgradeBlocked(up)
 {
     if (up.id === 'addCab')
     {
@@ -136,9 +139,9 @@ function upgradeBlocked(up)
     return '';
 }
 
-const upgradeVisible = (up)=> (!up.needs || up.needs()) && !!upgradeNextLevel(up);
+export const upgradeVisible = (up)=> (!up.needs || up.needs()) && !!upgradeNextLevel(up);
 
-function buyUpgrade(up)
+export function buyUpgrade(up)
 {
     const cost = upgradeCost(up);
     if (run.money < cost || upgradeBlocked(up))
@@ -166,17 +169,17 @@ function buyUpgrade(up)
 ///////////////////////////////////////////////////////////////////////////////
 // Reviews and payment
 
-function payShareForStars(stars)
+export function payShareForStars(stars)
 {
     const whole = clamp(Math.floor(stars), 0, 4);
     return lerp(PAY_BY_STARS[whole], PAY_BY_STARS[whole + 1], stars - whole);
 }
 
 // the pay multiplier for the building's reputation: .8 at 1 star to 1.25 at 5 stars
-const reputationPay = ()=> lerp(.8, 1.25, (run.rating - 1) / 4);
+export const reputationPay = ()=> lerp(.8, 1.25, (run.rating - 1) / 4);
 
 // a person finished their trip (or gave up), work out the stars and pay them out
-function submitReview(person, quit, silent)
+export function submitReview(person, quit, silent)
 {
     const policy = currentPolicy();
     const tenant = TENANT_TYPES[person.tenantType];
@@ -273,10 +276,10 @@ function submitReview(person, quit, silent)
 ///////////////////////////////////////////////////////////////////////////////
 // End of the day books
 
-const dailyBills = ()=> Math.round(MAINTENANCE.base + MAINTENANCE.perFloor * building.floors +
+export const dailyBills = ()=> Math.round(MAINTENANCE.base + MAINTENANCE.perFloor * building.floors +
     MAINTENANCE.perCab * buildingCabCount() + MAINTENANCE.perShaft * (building.shafts.length - 1));
 
-function makeDayReport()
+export function makeDayReport()
 {
     const today = run.today;
     const reviews = today.trips + today.quits;

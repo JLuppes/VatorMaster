@@ -4,29 +4,56 @@
     you on a phone app that pays you for every trip. Spend it on better cabs, better
     signs and finally on machines that do your job, before the board loses patience.
 
-    game.js holds the day cycle, input, camera, HUD and menus.
+    game.js holds the day cycle, input, camera, HUD and menus. main.js starts the engine.
 */
 
-'use strict';
+import {
+    abs, cameraFit, cameraPos, cameraScale, clamp, Color, engineObjectsDestroy,
+    keyDirection, keyWasPressed, lerp, mainCanvasSize, mainContext, min, mouseIsDown, mousePos,
+    mousePosScreen, mouseWasPressed, mouseWheel, paused, percent, setCameraPos, setCameraScale,
+    setCanvasPixelRatio, setDebugKey, setFontDefault, setSoundVolume, setTimeScale, timeDelta,
+    toggleFullscreen, vec2,
+} from 'littlejsengine';
+import {
+    building, cabs, crowd, gameSpeed, gameState, run, selectedCab, setCabs, setCrowd,
+    setGameState, setIcons, setSelectedCab, setSfx, setSpeedValue, sfx, stats,
+} from './state.js';
+import {
+    CAB_H, CLOSING_GRACE, DAY_END_HOUR, DAY_SECONDS, DAY_START_HOUR, FLOOR_H, LANE_W, SCENARIOS,
+    START_TENANTS, TENANT_TYPES,
+} from './constants.js';
+import { applyScenario, makeDayReport, newRun, resetDayStats, submitReview } from './progress.js';
+import {
+    box, createBuilding, drawBackdrop, drawTower, floorLabel, floorY, overnightChanges,
+} from './building.js';
+import { spawnPeople } from './people.js';
+import { applyPendingConstruction, rebuildCabs } from './cabs.js';
+import {
+    drawPhone, mouseOverPhone, phone, PHONE_FONT, phoneInput, phoneScreenWidth, uiRound, uiText,
+    uiWrap,
+} from './phone.js';
+import {
+    bindPauseKey, clearSubmenuStack, createHelpMenu, createMenu, createOptionsMenu,
+    createPauseMenu, createTitleMenu, getSaveData, hideAllMenus, hideMenu, installAutoPause,
+    isPlaying, popMenu, pushMenu, quitToTitle, resetBestScore, saveDataInit, setPlaying,
+    showGameOverDialog, showMenu, submitBestScore,
+} from './lib/menus.js';
+import { SoundGenerator } from './lib/gameFx.js';
+import { initDefaultAtlas } from './lib/textureGenerator.js';
 
-debugWatermark = false;
-
-let gameState = 'title';  // title, day, night, over
-let gameSpeed = 1;        // 0 is paused
-let dayClock = 0;         // seconds into this day
-let closingClock = 0;     // seconds since closing time
-let nightClock = 0;       // seconds since the night began
-let sfx = {};
-let currentScenario = SCENARIOS[0]; // restarting plays this level again
+export let dayClock = 0;         // seconds into this day
+export let closingClock = 0;     // seconds since closing time
+export let nightClock = 0;       // seconds since the night began
+export let currentScenario = SCENARIOS[0]; // restarting plays this level again
 
 // camera state: the fit to the tower, eased, plus the player's zoom and pan
-let fitScale = 20, fitPos = vec2(0, 10), viewZoom = 1, viewPan = vec2();
-let dragLast;
+export let fitScale = 20, fitPos = vec2(0, 10), viewZoom = 1, viewPan = vec2();
+export let dragLast;
 
 ///////////////////////////////////////////////////////////////////////////////
 // Clock
 
-function currentHour()
+export function currentHour()
 {
     if (gameState === 'night' || gameState === 'over')
         return min(DAY_END_HOUR + nightClock * .25, 21.5);
@@ -35,13 +62,13 @@ function currentHour()
     return lerp(DAY_START_HOUR, DAY_END_HOUR, dayClock / DAY_SECONDS);
 }
 
-function formatClock(hour)
+export function formatClock(hour)
 {
     const h = Math.floor(hour), m = Math.floor((hour - h) * 6) * 10;
     return `${(h + 11) % 12 + 1}:${m ? m : '00'} ${h < 12 ? 'AM' : 'PM'}`;
 }
 
-function rushLabel(hour)
+export function rushLabel(hour)
 {
     if (gameState === 'night')
         return 'CLOSED';
@@ -56,16 +83,16 @@ function rushLabel(hour)
     return 'STEADY';
 }
 
-function setGameSpeed(speed)
+export function setGameSpeed(speed)
 {
-    gameSpeed = speed;
+    setSpeedValue(speed);
     setTimeScale(gameState === 'night' ? 1 : speed);
 }
 
 ///////////////////////////////////////////////////////////////////////////////
 // The flow of a run
 
-function startRun(scenario = currentScenario)
+export function startRun(scenario = currentScenario)
 {
     currentScenario = scenario;
     clearTower();
@@ -83,16 +110,16 @@ function startRun(scenario = currentScenario)
     setPlaying(true);
 }
 
-function clearTower()
+export function clearTower()
 {
     engineObjectsDestroy();
-    crowd = [];
-    cabs = [];
+    setCrowd([]);
+    setCabs([]);
 }
 
-function startDay()
+export function startDay()
 {
-    gameState = 'day';
+    setGameState('day');
     dayClock = closingClock = nightClock = 0;
     resetDayStats();
     setGameSpeed(1);
@@ -103,15 +130,15 @@ function startDay()
 }
 
 // what the level picker shows, worked out from the level so it cannot go out of date
-function scenarioLabel(scenario)
+export function scenarioLabel(scenario)
 {
     const count = scenario.cabs || 1;
     return `${scenario.name}: day ${scenario.day || 1}, ${scenario.floors || START_TENANTS.length + 1} floors, ${count}${scenario.auto ? ' auto' : ''} cab${count > 1 ? 's' : ''}`;
 }
 
-const scenarioIsStandard = ()=> run.scenario === SCENARIOS[0];
+export const scenarioIsStandard = ()=> run.scenario === SCENARIOS[0];
 
-function finishDay()
+export function finishDay()
 {
     // anyone stranded at closing time is not happy about it
     for (const person of [...crowd])
@@ -120,18 +147,18 @@ function finishDay()
             submitReview(person, true, true);
         person.destroy();
     }
-    crowd = [];
+    setCrowd([]);
     for (const shaft of building.shafts)
         shaft.queues = shaft.queues.map(()=> []);
 
     makeDayReport();
-    gameState = 'night';
+    setGameState('night');
     nightClock = 0;
     setTimeScale(1);
 
     if (run.report.fired)
     {
-        gameState = 'over';
+        setGameState('over');
 
         // only the real game counts for the record, a later level starts with the days on the clock
         const tenure = run.day - run.startDay + 1;
@@ -152,7 +179,7 @@ function finishDay()
     sfx.evening.play(undefined, .5);
 }
 
-function startNextDay()
+export function startNextDay()
 {
     ++run.day;
     run.report = undefined;
@@ -162,11 +189,11 @@ function startNextDay()
 ///////////////////////////////////////////////////////////////////////////////
 // First day coaching
 
-const hint = {stage: 0, boarded: false, shopOpened: false, delivered: false};
-function markFirstBoarding() { hint.boarded = true; }
-function markShopOpened(tab) { if (tab === 'shop') hint.shopOpened = true; }
+export const hint = {stage: 0, boarded: false, shopOpened: false, delivered: false};
+export function markFirstBoarding() { hint.boarded = true; }
+export function markShopOpened(tab) { if (tab === 'shop') hint.shopOpened = true; }
 
-function currentHint()
+export function currentHint()
 {
     if (gameState !== 'day' || run.day > 2)
         return '';
@@ -186,15 +213,22 @@ function currentHint()
 }
 
 ///////////////////////////////////////////////////////////////////////////////
-function gameInit()
+export function gameInit()
 {
     setCanvasPixelRatio(Math.min(devicePixelRatio, 2));
     setDebugKey('Backquote');   // Esc is the pause menu, the debug overlay moves out of its way
     setFontDefault('"Trebuchet MS", Verdana, sans-serif');
-    icons = initDefaultAtlas();
+    setIcons(initDefaultAtlas());
+    createSounds();
+    initSave();
+    createMenus();
+    backToAttract();
+    showMenu('title');
+}
 
-    sfx =
-    {
+export function createSounds()
+{
+    setSfx({
         ding:    new SoundGenerator({frequency: 988, release: .35, volume: .5, randomness: 0, shape: 1}),
         door:    new SoundGenerator({frequency: 120, release: .12, volume: .3, noise: .2, slide: .2}),
         click:   new SoundGenerator({frequency: 620, release: .05, volume: .4}),
@@ -205,12 +239,22 @@ function gameInit()
         buy:     new SoundGenerator({frequency: 500, release: .28, volume: .7, slide: .35, repeatTime: .08, pitchJump: 250}),
         morning: new SoundGenerator({frequency: 520, release: .5, volume: .5, pitchJump: 260, pitchJumpTime: .14, randomness: 0}),
         evening: new SoundGenerator({frequency: 660, release: .6, volume: .5, pitchJump: -220, pitchJumpTime: .18, randomness: 0}),
-    };
-
-    // menus
+    });
     setSoundVolume(.7);
+}
+
+// the save holds the longest tenure in days, anything else in its place starts over
+export function initSave()
+{
     saveDataInit('VatorMaster');
-    setMenuVisibilityCallback((visible)=> paused = visible);
+    const best = getSaveData().bestScore;
+    if (best !== undefined && !(Number.isSafeInteger(best) && best >= 0))
+        resetBestScore();
+}
+
+function createMenus()
+{
+    installAutoPause();
 
     createTitleMenu({
         title:      'VATOR MASTER',
@@ -269,24 +313,21 @@ function gameInit()
             {type:'button', label:'OPTIONS',     onClick: ()=> pushMenu('options')},
         ],
     });
-
-    backToAttract();
-    showMenu('title');
 }
 
 // the empty morning tower behind the title menu
-function backToAttract()
+export function backToAttract()
 {
     clearTower();
     newRun();
     createBuilding();
     rebuildCabs();
-    gameState = 'title';
+    setGameState('title');
     setGameSpeed(1);
 }
 
 ///////////////////////////////////////////////////////////////////////////////
-function gameUpdate()
+export function gameUpdate()
 {
     if (gameState !== 'day')
         return;
@@ -305,7 +346,7 @@ function gameUpdate()
 }
 
 ///////////////////////////////////////////////////////////////////////////////
-function gameUpdatePost()
+export function gameUpdatePost()
 {
     updateCamera();
     if (gameState === 'night')
@@ -321,7 +362,7 @@ function gameUpdatePost()
 }
 
 // which floor and cab the mouse is on, if any
-function mouseTarget()
+export function mouseTarget()
 {
     const m = mousePos;
     if (mouseOverPhone() || m.x < building.left - 2 || m.x > building.right || m.y < 0 || m.y >= floorY(building.floors))
@@ -333,14 +374,14 @@ function mouseTarget()
     return {floor};
 }
 
-function towerInput()
+export function towerInput()
 {
     const target = mouseTarget();
 
     if (mouseWasPressed(0) && !mouseOverPhone() && target.floor !== undefined && gameState === 'day')
     {
         const cab = target.cab || cabs[selectedCab];
-        selectedCab = cab.index;
+        setSelectedCab(cab.index);
         cab.command(target.floor);
     }
 
@@ -348,11 +389,11 @@ function towerInput()
     for (let i = 0; i < min(cabs.length, 9); ++i)
         if (keyWasPressed(`Digit${i + 1}`) && target.floor !== undefined && gameState === 'day')
         {
-            selectedCab = i;
+            setSelectedCab(i);
             cabs[i].command(target.floor);
         }
     if (keyWasPressed('Tab'))
-        selectedCab = (selectedCab + 1) % cabs.length;
+        setSelectedCab((selectedCab + 1) % cabs.length);
 
     // zoom at the mouse, and pan once zoomed in
     if (mouseWheel && !mouseOverPhone())
@@ -378,7 +419,7 @@ function towerInput()
     }
 }
 
-function updateCamera()
+export function updateCamera()
 {
     const hudSpace = 60; // pixels kept clear over the tower for the clock
     const top = floorY(building.floors) + 3.5, bottom = -5.4;
@@ -398,7 +439,7 @@ function updateCamera()
 }
 
 ///////////////////////////////////////////////////////////////////////////////
-function gameRender()
+export function gameRender()
 {
     const hour = currentHour();
     drawBackdrop(hour);
@@ -420,14 +461,14 @@ function gameRender()
 }
 
 ///////////////////////////////////////////////////////////////////////////////
-function gameRenderPost()
+export function gameRenderPost()
 {
     drawTooltip();
     drawHud();
     drawPhone();
 }
 
-function drawHud()
+export function drawHud()
 {
     const ctx = mainContext;
     const hour = currentHour();
@@ -474,7 +515,7 @@ function drawHud()
     ctx.restore();
 }
 
-function drawTooltip()
+export function drawTooltip()
 {
     if (paused || !isPlaying() || mouseOverPhone())
         return;
@@ -519,7 +560,3 @@ function drawTooltip()
     uiText(ctx, text, x + 9, y + 12.5, 13, '#fff', 'left', 'bold');
     ctx.restore();
 }
-
-///////////////////////////////////////////////////////////////////////////////
-// Startup LittleJS Engine
-engineInit(gameInit, gameUpdate, gameUpdatePost, gameRender, gameRenderPost);

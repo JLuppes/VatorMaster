@@ -4,13 +4,21 @@
     Or they lose patience, take the stairs and leave a one star review.
 */
 
-'use strict';
+import {
+    abs, clamp, Color, drawText, drawTile, EngineObject, hsl, lerp, max, min, PI, rand,
+    randInt, randPick, timeDelta, Timer, vec2,
+} from 'littlejsengine';
+import { building, crowd, icons, run, stats } from './state.js';
+import {
+    DAY_END_HOUR, DAY_SECONDS, DAY_START_HOUR, EARLY_DEMAND, FIRST_NAMES, FLOOR_H,
+    LAST_INITIALS, ROOM_W, TENANT_TYPES, WALK_SPEED,
+} from './constants.js';
+import { currentPolicy, submitReview } from './progress.js';
+import { allRooms, box, floorLabel, floorY, hexColor, roomColumns } from './building.js';
 
-let crowd = []; // every person in the tower
+export const SKIN_TONES = ['#f2cfb3', '#e0ac85', '#c68a5e', '#8d5a3a', '#5f3c26'];
 
-const SKIN_TONES = ['#f2cfb3', '#e0ac85', '#c68a5e', '#8d5a3a', '#5f3c26'];
-
-class Person extends EngineObject
+export class Person extends EngineObject
 {
     constructor(x, origin, dest, room, tenantType, vip, exitX)
     {
@@ -214,7 +222,7 @@ class Person extends EngineObject
 ///////////////////////////////////////////////////////////////////////////////
 // Money and stars rising from someone who just finished a trip
 
-class FloatText extends EngineObject
+export class FloatText extends EngineObject
 {
     constructor(text, pos, color)
     {
@@ -242,10 +250,10 @@ class FloatText extends EngineObject
 // Demand: turning the time of day into trips
 
 // the day's traffic builds up, gently at first, with less per room as the tower gets big
-const demandScale = ()=> (run.day <= EARLY_DEMAND.length ? EARLY_DEMAND[run.day - 1] : 1 + (run.day - EARLY_DEMAND.length) * .05) *
+export const demandScale = ()=> (run.day <= EARLY_DEMAND.length ? EARLY_DEMAND[run.day - 1] : 1 + (run.day - EARLY_DEMAND.length) * .05) *
     min(1, (12 / allRooms().length) ** .6);
 
-function spawnPeople(hour)
+export function spawnPeople(hour)
 {
     const hoursPerTick = (DAY_END_HOUR - DAY_START_HOUR) / (DAY_SECONDS * 60);
     const scale = demandScale();
@@ -266,7 +274,7 @@ function spawnPeople(hour)
 }
 
 // another occupied floor in the building, for trips inside it
-function randomOtherFloor(floor)
+export function randomOtherFloor(floor)
 {
     let other = floor;
     for (let tries = 6; tries-- && other === floor;)
@@ -274,7 +282,7 @@ function randomOtherFloor(floor)
     return other === floor ? 0 : other;
 }
 
-function spawnTrip(room, kind)
+export function spawnTrip(room, kind)
 {
     const roomX = room.column.x + rand(1, ROOM_W - 1);
     const lobbyDoorX = ()=> rand() < .5 ? building.left + .8 : building.right - .8;
