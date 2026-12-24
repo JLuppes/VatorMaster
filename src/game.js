@@ -21,6 +21,7 @@ import { createBuilding, floorY, overnightChanges } from './building.js';
 import { applyPendingConstruction, rebuildCabs } from './cabs.js';
 import { cameraInput, resetView, updateCamera } from './camera.js';
 import { clock, currentHour, setGameSpeed } from './clock.js';
+import { watchFrameRate } from './effectsFallback.js';
 import { hint } from './hint.js';
 import { drawHud, drawTooltip, hudTouch } from './hud.js';
 import { createMenus } from './menuSetup.js';
@@ -163,7 +164,7 @@ export function backToAttract()
 export function gameInit()
 {
     initPointer();
-    setCanvasPixelRatio(effectsPixelRatio(true, devicePixelRatio));
+    setCanvasPixelRatio(effectsPixelRatio(true, devicePixelRatio, handheld));
     setDebugKey('Backquote');   // Esc is the pause menu, the debug overlay moves out of its way
     setFontDefault(UI_FONT);
     setIcons(makeIcons());
@@ -264,6 +265,7 @@ export function gameUpdatePost()
         return;
     }
 
+    watchFrameRate();
     trackHold(gesture, secondsNow());
     hudTouch();
     phoneInput();

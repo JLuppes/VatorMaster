@@ -187,6 +187,15 @@ test('a zoomed view stays where it is when the tower grows', () =>
     settleCamera();
     assert.ok(Math.abs(LJS.cameraScale - scale) < .01);
     assert.ok(LJS.worldToScreen(vec2(0, 0)).distance(lobby) < .5);
+
+    // also while the view is still easing in from the title
+    game.backToAttract();
+    settleCamera();
+    game.startRun();
+    updateCamera();
+    addFloors(3);
+    settleCamera();
+    assert.ok(Math.abs(LJS.cameraScale - scale) < .01, `it settled at ${LJS.cameraScale}`);
 });
 
 test('the phone is bigger for a finger on a small screen, and the same for a mouse', () =>

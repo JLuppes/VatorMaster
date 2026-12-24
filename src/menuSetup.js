@@ -117,7 +117,7 @@ export function createMenus({startRun, continueRun, backToAttract})
     createOptionsMenu({
         extraItems:
         [
-            {type:'toggle', label:'LIGHTING EFFECTS', value: true, persist:'effects', onChange: setEffects},
+            {type:'toggle', id:'effects', label:'LIGHTING EFFECTS', value: true, persist:'effects', onChange: setEffects},
             ...canFullscreen ? [{type:'button', label:'FULLSCREEN', onClick: toggleFullscreen}] : [],
         ],
         showResetBest: true,

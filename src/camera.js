@@ -16,7 +16,7 @@ import { HUD_H } from './theme.js';
 // camera state: the fit to the tower, eased, plus the player's zoom and pan
 let fitScale = 20, fitPos = vec2(0, 10), viewZoom = 1, viewPan = vec2();
 let dragLast;
-let fitGoal = 20;           // the scale the fit eases to
+let goalScale = 20, goalPos = vec2(0, 10); // what the fit eases to
 let openClose = false;      // start zoomed in, once the fit is known
 
 const TOUCH_SCALE = 14.5;   // pixels to a unit that a finger needs, a floor is then 43 tall and a lane 30 wide
@@ -43,10 +43,12 @@ function openAtLobby(scale, pos, center, bottom)
 // a tower that grew, or a screen that turned, leaves a zoomed view where the player put it
 function keepView(scale, pos)
 {
-    viewPan = viewPan.add(fitPos).subtract(pos);
-    viewZoom = clamp(fitScale * viewZoom / scale, 1, 5);
-    fitScale = scale;
-    fitPos = pos;
+    const zoom = clamp(viewZoom * goalScale / scale, 1, 5), pan = viewPan.add(goalPos).subtract(pos);
+    // what is left of an ease goes on from where it is
+    fitScale *= viewZoom / zoom;
+    fitPos = fitPos.add(viewPan).subtract(pan);
+    viewZoom = zoom;
+    viewPan = pan;
 }
 
 // move the view by a distance on screen, so the world follows the hand
@@ -116,10 +118,11 @@ export function updateCamera()
     const targetScale = min(cameraScale, 46), targetPos = cameraPos.copy();
     if (openClose)
         openAtLobby(targetScale, targetPos, center, bottom);
-    else if (touchMode && viewZoom > 1 && targetScale !== fitGoal)
-        keepView(targetScale, targetPos.copy());
+    else if (touchMode && viewZoom > 1 && targetScale !== goalScale)
+        keepView(targetScale, targetPos);
     openClose = false;
-    fitGoal = targetScale;
+    goalScale = targetScale;
+    goalPos = targetPos;
     fitScale = lerp(fitScale, targetScale, .06);
     fitPos = fitPos.lerp(targetPos, .06);
 
