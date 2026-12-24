@@ -10,12 +10,12 @@ import {
     mod, particleEffect, randInt, time, timeDelta, timeReal, vec2,
 } from 'littlejsengine';
 import {
-    building, cabs, icons, run, selectedCab, setCabs, setSelectedCab, sfx, stats, upgradeLevel,
+    building, cabs, clearCabs, icons, run, selectedCab, setSelectedCab, sfx, stats, upgradeLevel,
 } from './state.js';
 import { CAB_COLORS, CAB_H, CAB_LETTERS, CAB_W, FLOOR_H, MAX_LANES } from './constants.js';
 import {
-    addRoomColumn, addShaftColumn, box, floorY, hexColor, isFarView, label, laneX, layoutBuilding,
-    pickTenantType, setTenant, shade,
+    addShaftColumn, addTenantRoomColumn, box, floorY, hexColor, isFarView, label, laneX,
+    layoutBuilding, longestWait, shade,
 } from './building.js';
 import { markFirstBoarding } from './game.js';
 
@@ -57,14 +57,20 @@ export class Cab extends EngineObject
     ///////////////////////////////////////////////////////////////////////////
     // Choosing where to go
 
+    // forget a stop, whoever asked for it
+    removeStop(floor)
+    {
+        const index = this.stops.indexOf(floor);
+        index >= 0 && this.stops.splice(index, 1);
+        this.autoStops.delete(floor);
+    }
+
     // the player clicked this floor for this cab
     command(floor)
     {
-        const index = this.stops.indexOf(floor);
-        if (index >= 0)
+        if (this.stops.includes(floor))
         {
-            this.stops.splice(index, 1); // clicking a stop again cancels it
-            this.autoStops.delete(floor);
+            this.removeStop(floor); // clicking a stop again cancels it
             sfx.cancel.play(undefined, .5);
             return;
         }
@@ -128,11 +134,7 @@ export class Cab extends EngineObject
         // drop calls that someone else answered, or that gave up
         for (const floor of [...this.autoStops])
             if (!this.shaft.queues[floor].length && !this.riders.some(r=> r.dest === floor))
-            {
-                this.autoStops.delete(floor);
-                const index = this.stops.indexOf(floor);
-                index >= 0 && this.stops.splice(index, 1);
-            }
+                this.removeStop(floor);
 
         if (!this.hasRoom)
             return;
@@ -199,7 +201,7 @@ export class Cab extends EngineObject
                 continue;
             const queue = this.shaft.queues[floor];
             const distance = abs(floorY(floor) - this.pos.y) / FLOOR_H;
-            const longest = queue.reduce((m, p)=> max(m, p.waited), 0);
+            const longest = longestWait(queue);
             let score = distance - longest * .12 - queue.length * .3;
             if (stats.tuning && run.priority === 1)
                 score = -longest;
@@ -268,8 +270,7 @@ export class Cab extends EngineObject
             this.parkFloor = undefined;
             if (next === this.floorNow && this.atFloor)
             {
-                this.stops.splice(this.stops.indexOf(next), 1);
-                this.autoStops.delete(next);
+                this.removeStop(next);
                 this.openDoors();
             }
             else
@@ -323,8 +324,7 @@ export class Cab extends EngineObject
                 this.state = 'idle';
                 return;
             }
-            this.stops.splice(this.stops.indexOf(next), 1);
-            this.autoStops.delete(next);
+            this.removeStop(next);
             this.committed = undefined;
             this.arrive();
         }
@@ -353,11 +353,9 @@ export class Cab extends EngineObject
     updateOpen()
     {
         // a stop was clicked for where it already is
-        const here = this.stops.indexOf(this.floorNow);
-        if (here >= 0)
+        if (this.stops.includes(this.floorNow))
         {
-            this.stops.splice(here, 1);
-            this.autoStops.delete(this.floorNow);
+            this.removeStop(this.floorNow);
             this.dwell = max(this.dwell, stats.minDwell);
         }
 
@@ -536,7 +534,7 @@ export function rebuildCabs()
     run.cabConfigs = run.cabConfigs || [];
     for (const cab of cabs)
         cab.destroy();
-    setCabs([]);
+    clearCabs();
     for (const shaft of building.shafts)
     {
         shaft.cabs = [];
@@ -563,9 +561,7 @@ export function applyPendingConstruction()
         else if (id === 'addShaft')
         {
             addShaftColumn(1);
-            const column = addRoomColumn(true);
-            for (let floor = 1; floor < building.floors; ++floor)
-                setTenant(column.cells[floor], pickTenantType(floor));
+            addTenantRoomColumn(true);
         }
     }
     run.pending = [];

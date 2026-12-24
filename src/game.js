@@ -15,12 +15,12 @@ import {
     timeReal, toggleFullscreen, vec2,
 } from 'littlejsengine';
 import {
-    building, cabs, crowd, gameSpeed, gameState, run, selectedCab, setCabs, setCrowd,
+    building, cabs, clearCabs, clearCrowd, crowd, gameSpeed, gameState, run, selectedCab,
     setGameState, setIcons, setSelectedCab, setSfx, setSpeedValue, sfx, stats,
 } from './state.js';
 import {
-    CAB_H, CLOSING_GRACE, DAY_END_HOUR, DAY_SECONDS, DAY_START_HOUR, FLOOR_H, LANE_W, SCENARIOS,
-    START_TENANTS, TENANT_TYPES,
+    CAB_H, CLOSING_GRACE, DAY_END_HOUR, DAY_SECONDS, DAY_START_HOUR, FLOOR_H, LANE_W, RUSH_HOURS,
+    SCENARIOS, START_TENANTS, TENANT_TYPES,
 } from './constants.js';
 import { applyScenario, makeDayReport, newRun, resetDayStats, submitReview } from './progress.js';
 import {
@@ -73,17 +73,19 @@ export function formatClock(hour)
     return `${(h + 11) % 12 + 1}:${m ? m : '00'} ${h < 12 ? 'AM' : 'PM'}`;
 }
 
+// the first rush is named from opening time and the last until closing, a little wider than the day bar marks them
 export function rushLabel(hour)
 {
+    const [morning, lunch, evening] = RUSH_HOURS;
     if (gameState === 'night')
         return 'CLOSED';
     if (hour >= DAY_END_HOUR)
         return 'CLOSING UP';
-    if (hour < 10)
+    if (hour < morning[1])
         return 'MORNING RUSH';
-    if (hour >= 11.5 && hour < 14)
+    if (hour >= lunch[0] && hour < lunch[1])
         return 'LUNCH RUSH';
-    if (hour >= 16.5)
+    if (hour >= evening[0])
         return 'EVENING RUSH';
     return 'STEADY';
 }
@@ -122,8 +124,7 @@ export function continueRun(saved = getSavedRun())
 
 function beginPlay()
 {
-    hint.stage = 0;
-    hint.boarded = hint.shopOpened = hint.delivered = false;
+    hint.boarded = hint.shopOpened = false;
     phone.tab = 'feed';
     phone.unread = 0;
     viewZoom = 1;
@@ -136,8 +137,8 @@ export function clearTower()
 {
     for (const object of [...crowd, ...cabs])
         object.destroy();
-    setCrowd([]);
-    setCabs([]);
+    clearCrowd();
+    clearCabs();
 }
 
 export function startDay()
@@ -171,7 +172,7 @@ export function finishDay()
             submitReview(person, true, true);
         person.destroy();
     }
-    setCrowd([]);
+    clearCrowd();
     for (const shaft of building.shafts)
         shaft.queues = shaft.queues.map(()=> []);
 
@@ -214,7 +215,7 @@ export function startNextDay()
 ///////////////////////////////////////////////////////////////////////////////
 // First day coaching
 
-export const hint = {stage: 0, boarded: false, shopOpened: false, delivered: false};
+export const hint = {boarded: false, shopOpened: false};
 export function markFirstBoarding() { hint.boarded = true; }
 export function markShopOpened(tab) { if (tab === 'shop') hint.shopOpened = true; }
 
@@ -431,7 +432,7 @@ export function gameUpdatePost()
     if (gameState === 'title')
         animateTitle();
     if (gameState === 'night')
-        nightClock += 1 / 60;
+        nightClock += timeDelta; // this runs on paused frames too, so the evening goes on behind a menu
     if (paused || !isPlaying())
         return;
 
@@ -598,7 +599,7 @@ export function drawHud()
     // the day as a bar, with the rush hours marked and the part already gone filled in
     const dayX = (at)=> barX + barW * percent(at, DAY_START_HOUR, DAY_END_HOUR);
     uiRound(ctx, barX, 41, barW, 8, 4, UI.line);
-    for (const [from, to] of [[7.5, 10], [11.5, 14], [16.5, 19]])
+    for (const [from, to] of RUSH_HOURS)
         uiRound(ctx, dayX(from), 41, dayX(to) - dayX(from), 8, 4, hour >= from && hour < to ? UI.bad : 'rgba(255,141,120,.45)');
     uiRound(ctx, dayX(hour) - 2.5, 36, 5, 18, 2.5, UI.screen);
     uiRound(ctx, dayX(hour) - 1.5, 37, 3, 16, 1.5, UI.text);

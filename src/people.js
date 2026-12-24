@@ -312,12 +312,7 @@ export function spawnTrip(room, kind)
 {
     const roomX = room.column.x + rand(1, ROOM_W - 1);
     const lobbyDoorX = ()=> rand() < .5 ? building.left + .8 : building.right - .8;
-    const floorRoomX = (floor)=>
-    {
-        const columns = roomColumns();
-        const column = randPick(columns);
-        return column.x + rand(1, ROOM_W - 1);
-    };
+    const otherRoomX = ()=> randPick(roomColumns()).x + rand(1, ROOM_W - 1);
 
     let originFloor, destFloor, startX, exitX;
     if (kind === 'in')
@@ -333,12 +328,12 @@ export function spawnTrip(room, kind)
     else if (kind === 'visit')
     {
         originFloor = rand() < .5 ? 0 : randomOtherFloor(room.floor), destFloor = room.floor;
-        startX = originFloor ? floorRoomX(originFloor) : lobbyDoorX(), exitX = roomX;
+        startX = originFloor ? otherRoomX() : lobbyDoorX(), exitX = roomX;
     }
     else // back
     {
         originFloor = room.floor, destFloor = rand() < .5 ? 0 : randomOtherFloor(room.floor);
-        startX = roomX, exitX = destFloor ? floorRoomX(destFloor) : lobbyDoorX();
+        startX = roomX, exitX = destFloor ? otherRoomX() : lobbyDoorX();
     }
     if (originFloor === destFloor)
         return;

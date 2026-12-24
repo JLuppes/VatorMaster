@@ -7,10 +7,11 @@
 import { abs, clamp, lerp, particleEffect, randPick, vec2 } from 'littlejsengine';
 import { building, cabs, gameState, run, setRun, sfx, stats, upgradeLevel } from './state.js';
 import {
-    MAINTENANCE, MAX_LANES, MAX_STRIKES, PAY_BY_STARS, POLICIES, RATING_RATE, ratingFloorForDay,
-    REVIEW_TEXT, START_MONEY, START_RATING, TENANT_TYPES, VIP_FEE_MULT, VIP_INFLUENCE,
+    MAINTENANCE, MAX_FEED, MAX_LANES, MAX_SHAFTS, MAX_STRIKES, PAY_BY_STARS, POLICIES, RATING_RATE,
+    ratingFloorForDay, REVIEW_TEXT, START_MONEY, START_RATING, TENANT_TYPES, VIP_FEE_MULT,
+    VIP_INFLUENCE,
 } from './constants.js';
-import { addFloors, buildingCabCount, roomColumns, setTenant, widenBuilding } from './building.js';
+import { addFloors, buildingCabCount, moveInPenthouse, widenBuilding } from './building.js';
 import { FloatText } from './people.js';
 import { applyPendingConstruction } from './cabs.js';
 import { phoneNotifyReview } from './phone.js';
@@ -88,10 +89,7 @@ export function applyScenario(scenario)
     for (let i = scenario.widen || 0; i--;)
         widenBuilding();
     if (run.vipsArrived)
-    {
-        const top = building.floors - 1;
-        setTenant(roomColumns()[0].cells[top], 'penthouse');
-    }
+        moveInPenthouse();
 
     // the rest of the tower goes through the same construction as a purchase
     const shafts = scenario.shafts || 1, totalCabs = scenario.cabs || 1;
@@ -134,7 +132,7 @@ export function upgradeBlocked(up)
         if (pendingCabs >= free + pendingShafts * (MAX_LANES - 1))
             return 'All lanes full';
     }
-    if (up.id === 'addShaft' && building.shafts.length + run.pending.filter(id=> id === 'addShaft').length >= 3)
+    if (up.id === 'addShaft' && building.shafts.length + run.pending.filter(id=> id === 'addShaft').length >= MAX_SHAFTS)
         return 'Tower is full';
     return '';
 }
@@ -246,7 +244,7 @@ export function submitReview(person, quit, silent)
         where: tenant.label,
     };
     run.feed.unshift(review);
-    run.feed.length > 40 && run.feed.pop();
+    run.feed.length > MAX_FEED && run.feed.pop();
     if (!today.best || stars > today.best.stars)
         today.best = review;
     if (!today.worst || stars < today.worst.stars)

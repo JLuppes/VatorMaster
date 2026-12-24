@@ -89,6 +89,14 @@ export function addRoomColumn(atEnd)
     return column;
 }
 
+// a new column of rooms, let to tenants on every floor but the lobby
+export function addTenantRoomColumn(atEnd)
+{
+    const column = addRoomColumn(atEnd);
+    for (let floor = 1; floor < building.floors; ++floor)
+        setTenant(column.cells[floor], pickTenantType(floor));
+}
+
 export function addShaftColumn(cabCount)
 {
     const shaft = {id: building.shafts.length, cabCount, x: 0, w: 0, queues: [], cabs: []};
@@ -190,14 +198,18 @@ export function addFloors(count)
 
 export function widenBuilding()
 {
-    for (const atEnd of [false, true])
-    {
-        const column = addRoomColumn(atEnd);
-        for (let floor = 1; floor < building.floors; ++floor)
-            setTenant(column.cells[floor], pickTenantType(floor));
-    }
+    addTenantRoomColumn(false);
+    addTenantRoomColumn(true);
     layoutBuilding();
     return ['The tower annexed both neighbors! New rooms on every floor, and longer walks.'];
+}
+
+// the top of the tower goes upmarket
+export function moveInPenthouse()
+{
+    const room = roomColumns()[0].cells[building.floors - 1];
+    setTenant(room, 'penthouse');
+    return room;
 }
 
 // tenants react to how the day went
@@ -267,12 +279,8 @@ export function overnightChanges()
     if (plan.vip && !run.vipsArrived)
     {
         run.vipsArrived = true;
-
-        // the top of the tower goes upmarket
-        const top = building.floors - 1;
-        const column = roomColumns()[0];
-        setTenant(column.cells[top], 'penthouse');
-        news.push(`${column.cells[top].name} moved into floor ${top}. VIPs tip big, and their reviews carry weight. Set your clientele policy in CONTROL.`);
+        const room = moveInPenthouse();
+        news.push(`${room.name} moved into floor ${room.floor}. VIPs tip big, and their reviews carry weight. Set your clientele policy in CONTROL.`);
     }
     if (plan.floors)
         news.push(...addFloors(plan.floors));
@@ -401,6 +409,9 @@ export function isOnScreenBox(x, y, w, h)
     return isOverlapping(vec2(x + w / 2, y + h / 2), vec2(w, h), cameraPos, getCameraSize());
 }
 
+// seconds waited by whoever has been in this queue the longest
+export const longestWait = (queue)=> queue.reduce((most, p)=> max(most, p.waited), 0);
+
 export function drawShaft(shaft, top)
 {
     const left = shaft.x - shaft.w / 2, far = isFarView();
@@ -451,10 +462,7 @@ export function drawShaft(shaft, top)
         {
             box(shaft.x - .75, y + 2.5, 1.5, .44, hexColor('#0d1118'));
             if (waiting)
-            {
-                const longest = Math.round(queue.reduce((m, p)=> max(m, p.waited), 0));
-                drawText(`${longest}s`, vec2(shaft.x, y + 2.71), .42, hexColor('#ff9f7b'));
-            }
+                drawText(`${Math.round(longestWait(queue))}s`, vec2(shaft.x, y + 2.71), .42, hexColor('#ff9f7b'));
         }
 
         // mirrors and benches
@@ -506,8 +514,7 @@ function drawRoomFar(room, x, y, light)
         for (let i = 1; i < 3; ++i)
             box(x + .7 + i * (ROOM_W - 1.4) / 3 - .15, y + 1.15, .3, 1.1, wall);
     }
-    if (darkness)
-        box(x, y, ROOM_W, ROOM_H, new Color(.07, .09, .2, (effectsOn() ? .4 : .72) * darkness));
+    drawRoomDark(x, y, darkness);
     if (room.reviews >= 3 && room.starSum / room.reviews < 2.5)
         label('!', x + ROOM_W - .9, y + 1.6, .9, hexColor('#ff6a55'), 11);
 }
@@ -521,150 +528,180 @@ export function roomDarkness(room, hour)
     return percent(hour, 19.1 + seed, 19.25 + seed);
 }
 
-// the room's own furniture, drawn with simple rects, seeded so each stays the same
+// a room with its lights out, darker without the light system there to help
+function drawRoomDark(x, y, darkness)
+{
+    if (darkness)
+        box(x, y, ROOM_W, ROOM_H, new Color(.07, .09, .2, (effectsOn() ? .4 : .72) * darkness));
+}
+
+// a room up close: its walls and windows, then the furniture of whoever rents it
 export function drawRoom(room, x, y, light, landing)
 {
     if (!room.floor)
         return drawLobbyRoom(room, x, y, light.night);
 
-    const h = ROOM_H;
     if (!room.type)
-    {
-        // vacant
-        box(x, y, ROOM_W, h, hexColor('#5d616b'));
-        box(x, y, ROOM_W, .14, hexColor('#4a4d56'));
-        box(x + 1.9, y + 1, 3.2, 1.1, hexColor('#efe8d6'));
-        drawText('FOR LEASE', vec2(x + 3.5, y + 1.55), .46, hexColor('#aa3a2a'));
-        return;
-    }
+        return drawVacantRoom(x, y);
 
     // walls are muted a little so that people, cabs and lamps are the brightest things
     const night = light.night, darkness = roomDarkness(room, light.hour);
     const tenant = TENANT_TYPES[room.type];
     const wall = hexColor(tenant.wall).lerp(hexColor('#8a7f86'), .2).lerp(hexColor('#ffbe6b'), night * .24);
-    box(x, y, ROOM_W, h, wall);
-    shade(x, y, ROOM_W, h, hexColor('#1a183038'), true);
+    box(x, y, ROOM_W, ROOM_H, wall);
+    shade(x, y, ROOM_W, ROOM_H, hexColor('#1a183038'), true);
     box(x, y, ROOM_W, .42, wall.scale(.7, 1)); // skirting
     box(x, y, ROOM_W, .14, wall.scale(.5, 1)); // floor
 
     const random = new RandomGenerator(room.seed);
-
-    // back windows show the sky, except for the few room types with busy walls
-    if (room.type !== 'lawFirm')
-    {
-        const frame = wall.lerp(hexColor('#fffaf0'), .55);
-        const paneTop = light.top.lerp(wall, .22), paneLow = light.low.lerp(wall, .22);
-        for (let wx = .7; wx < (landing ? 4 : ROOM_W - 1); wx += 2.15)
-        {
-            box(x + wx - .07, y + 1.1, 1.44, 1.3, frame);
-            box(x + wx, y + 1.17, 1.3, 1.16, paneLow);
-            shade(x + wx, y + 1.17, 1.3, 1.16, paneTop);
-            box(x + wx + .62, y + 1.17, .06, 1.16, frame);
-        }
-    }
-
-    if (room.type === 'apartment')
-    {
-        // bed, lamp, table
-        const spread = hsl(random.float(), .45, .55);
-        box(x + .5, y + .14, 2.2, .5, hexColor('#6e4d32'));
-        box(x + .6, y + .5, 2, .3, spread);
-        box(x + .55, y + .5, .5, .4, hexColor('#f4f1ea'));
-        const table = x + (landing ? 3.3 : 4.9);
-        box(table, y + .14, 1.3, .6, hexColor('#856045'));
-        box(table + .5, y + .74, .12, .6, hexColor('#333'));
-        drawTile(vec2(table + .56, y + 1.45), vec2(.5), icons.circle, hexColor('#ffe08a'));
-        drawTile(vec2(table + .56, y + 1.45), vec2(1.2 + night), icons.glow, new Color(1, .9, .6, .15 + night * .3));
-    }
-    else if (room.type === 'office' || room.type === 'startup')
-    {
-        // a row of desks with glowing screens
-        for (let d = 0; d < (landing ? 2 : 3); ++d)
-        {
-            const dx = x + .7 + d * 2.1;
-            box(dx, y + .14, 1.5, .58, hexColor(room.type === 'office' ? '#6b7582' : '#e9edf2'));
-            box(dx + .45, y + .72, .6, .42, hexColor('#1f2530'));
-            box(dx + .5, y + .76, .5, .33, hexColor(room.type === 'office' ? '#9ad6ff' : '#c6f2bd'));
-        }
-    }
-    else if (room.type === 'cafe')
-    {
-        // counter, stools, tables and an awning
-        box(x + .3, y + .14, 2.2, .8, hexColor('#7a4f30'));
-        box(x + .3, y + .9, 2.2, .12, hexColor('#efe6cf'));
-        drawTile(vec2(x + 1.4, y + 1.25), vec2(.5), icons.circle, hexColor('#c84e35'));
-        for (let t = 0; t < (landing ? 1 : 2); ++t)
-        {
-            const tx = x + 3.7 + t * 1.7;
-            box(tx - .35, y + .66, .9, .1, hexColor('#5c3b23'));
-            box(tx + .04, y + .14, .12, .54, hexColor('#5c3b23'));
-        }
-        for (let s = 0; s < 7; ++s)
-            box(x + s, y + 2.42, .5, .34, hexColor(s % 2 ? '#f4f1ea' : '#c84e35')),
-            box(x + s + .5, y + 2.42, .5, .34, hexColor(s % 2 ? '#c84e35' : '#f4f1ea'));
-    }
-    else if (room.type === 'gym')
-    {
-        // weights and a treadmill
-        for (let d = 0; d < 2; ++d)
-        {
-            const dx = x + .8 + d * 1.9;
-            box(dx, y + .14, 1.4, .22, hexColor('#30343e'));
-            box(dx + 1.1, y + .36, .14, .72, hexColor('#30343e'));
-            box(dx + .85, y + 1.05, .4, .1, hexColor('#30343e'));
-        }
-        box(x + 4.9, y + .5, 1.3, .1, hexColor('#30343e'));
-        drawTile(vec2(x + 4.9, y + .55), vec2(.44), icons.circle, hexColor('#c0392b'));
-        drawTile(vec2(x + 6.2, y + .55), vec2(.44), icons.circle, hexColor('#c0392b'));
-    }
-    else if (room.type === 'boutique')
-    {
-        // clothes rail and mannequins
-        box(x + .6, y + 1.45, 2.8, .06, hexColor('#cfb36a'));
-        for (let c = 0; c < 7; ++c)
-            box(x + .75 + c * .38, y + .62, .3, .84, hsl(random.float(), .55, .6));
-        for (let m = 0; m < (landing ? 1 : 2); ++m)
-        {
-            const mx = x + 4.4 + m * 1.2;
-            box(mx, y + .14, .1, .5, hexColor('#cdb8a5'));
-            box(mx - .16, y + .62, .42, .68, hsl(random.float(), .5, .55));
-            drawTile(vec2(mx + .05, y + 1.44), vec2(.28), icons.circle, hexColor('#e9dccb'));
-        }
-    }
-    else if (room.type === 'lawFirm')
-    {
-        // bookshelves and a big desk
-        const books = 22, bookW = 6.38 / books;
-        for (let s = 0; s < 3; ++s)
-        {
-            const sy = y + .72 + s * .6;
-            box(x + .3, sy, ROOM_W - .6, .07, hexColor('#4d3524'));
-            for (let b = 0; b < books; ++b)
-                box(x + .4 + b * bookW, sy + .07, bookW - .05, random.float(.28, .44), hsl(random.float(0, .15), .42, random.float(.24, .42)));
-        }
-        box(x + 2.2, y + .14, 2.6, .6, hexColor('#3f2a1c'));
-    }
-    else if (room.type === 'penthouse')
-    {
-        // a chandelier, art and a grand piano
-        box(x + 3.44, y + 2.35, .12, .41, hexColor('#e3c878'));
-        for (let c = -2; c <= 2; ++c)
-            drawTile(vec2(x + 3.5 + c * .3, y + 2.3 - abs(c) * -.06), vec2(.17), icons.circle, hexColor('#ffe9a8'));
-        drawTile(vec2(x + 3.5, y + 2.3), vec2(2.4), icons.glow, new Color(1, .9, .6, .25));
-        box(x + .6, y + .14, 1.8, .54, hexColor('#15131e'));
-        box(x + .6, y + .68, .9, .22, hexColor('#15131e'));
-        box(x + 4.8, y + .14, 1.7, .42, hexColor('#a64d79'));
-        box(x + 4.8, y + .56, .3, .3, hexColor('#a64d79'));
-    }
-
-    if (darkness)
-        box(x, y, ROOM_W, h, new Color(.07, .09, .2, (effectsOn() ? .4 : .72) * darkness));
+    if (room.type !== 'lawFirm') // the bookshelves cover that wall
+        drawRoomWindows(x, y, light, wall, landing);
+    ROOM_FURNITURE[room.type](x, y, night, landing, random, room.type);
+    drawRoomDark(x, y, darkness);
 
     // a mark over a room whose people are upset
     if (room.reviews >= 3 && room.starSum / room.reviews < 2.5)
         label('!', x + ROOM_W - .45, y + 2.2, .9, hexColor('#ff6a55'), 11);
 }
 
+function drawVacantRoom(x, y)
+{
+    box(x, y, ROOM_W, ROOM_H, hexColor('#5d616b'));
+    box(x, y, ROOM_W, .14, hexColor('#4a4d56'));
+    box(x + 1.9, y + 1, 3.2, 1.1, hexColor('#efe8d6'));
+    drawText('FOR LEASE', vec2(x + 3.5, y + 1.55), .46, hexColor('#aa3a2a'));
+}
+
+// back windows show the sky
+function drawRoomWindows(x, y, light, wall, landing)
+{
+    const frame = wall.lerp(hexColor('#fffaf0'), .55);
+    const paneTop = light.top.lerp(wall, .22), paneLow = light.low.lerp(wall, .22);
+    for (let wx = .7; wx < (landing ? 4 : ROOM_W - 1); wx += 2.15)
+    {
+        box(x + wx - .07, y + 1.1, 1.44, 1.3, frame);
+        box(x + wx, y + 1.17, 1.3, 1.16, paneLow);
+        shade(x + wx, y + 1.17, 1.3, 1.16, paneTop);
+        box(x + wx + .62, y + 1.17, .06, 1.16, frame);
+    }
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// Furniture for each kind of tenant, simple shapes seeded so each room stays the same
+
+// bed, lamp, table
+function drawApartment(x, y, night, landing, random)
+{
+    const spread = hsl(random.float(), .45, .55);
+    box(x + .5, y + .14, 2.2, .5, hexColor('#6e4d32'));
+    box(x + .6, y + .5, 2, .3, spread);
+    box(x + .55, y + .5, .5, .4, hexColor('#f4f1ea'));
+    const table = x + (landing ? 3.3 : 4.9);
+    box(table, y + .14, 1.3, .6, hexColor('#856045'));
+    box(table + .5, y + .74, .12, .6, hexColor('#333'));
+    drawTile(vec2(table + .56, y + 1.45), vec2(.5), icons.circle, hexColor('#ffe08a'));
+    drawTile(vec2(table + .56, y + 1.45), vec2(1.2 + night), icons.glow, new Color(1, .9, .6, .15 + night * .3));
+}
+
+// a row of desks with glowing screens
+function drawDesks(x, y, night, landing, random, type)
+{
+    for (let d = 0; d < (landing ? 2 : 3); ++d)
+    {
+        const dx = x + .7 + d * 2.1;
+        box(dx, y + .14, 1.5, .58, hexColor(type === 'office' ? '#6b7582' : '#e9edf2'));
+        box(dx + .45, y + .72, .6, .42, hexColor('#1f2530'));
+        box(dx + .5, y + .76, .5, .33, hexColor(type === 'office' ? '#9ad6ff' : '#c6f2bd'));
+    }
+}
+
+// counter, stools, tables and an awning
+function drawCafe(x, y, night, landing)
+{
+    box(x + .3, y + .14, 2.2, .8, hexColor('#7a4f30'));
+    box(x + .3, y + .9, 2.2, .12, hexColor('#efe6cf'));
+    drawTile(vec2(x + 1.4, y + 1.25), vec2(.5), icons.circle, hexColor('#c84e35'));
+    for (let t = 0; t < (landing ? 1 : 2); ++t)
+    {
+        const tx = x + 3.7 + t * 1.7;
+        box(tx - .35, y + .66, .9, .1, hexColor('#5c3b23'));
+        box(tx + .04, y + .14, .12, .54, hexColor('#5c3b23'));
+    }
+    for (let s = 0; s < 7; ++s)
+        box(x + s, y + 2.42, .5, .34, hexColor(s % 2 ? '#f4f1ea' : '#c84e35')),
+        box(x + s + .5, y + 2.42, .5, .34, hexColor(s % 2 ? '#c84e35' : '#f4f1ea'));
+}
+
+// weights and a treadmill
+function drawGym(x, y)
+{
+    for (let d = 0; d < 2; ++d)
+    {
+        const dx = x + .8 + d * 1.9;
+        box(dx, y + .14, 1.4, .22, hexColor('#30343e'));
+        box(dx + 1.1, y + .36, .14, .72, hexColor('#30343e'));
+        box(dx + .85, y + 1.05, .4, .1, hexColor('#30343e'));
+    }
+    box(x + 4.9, y + .5, 1.3, .1, hexColor('#30343e'));
+    drawTile(vec2(x + 4.9, y + .55), vec2(.44), icons.circle, hexColor('#c0392b'));
+    drawTile(vec2(x + 6.2, y + .55), vec2(.44), icons.circle, hexColor('#c0392b'));
+}
+
+// clothes rail and mannequins
+function drawBoutique(x, y, night, landing, random)
+{
+    box(x + .6, y + 1.45, 2.8, .06, hexColor('#cfb36a'));
+    for (let c = 0; c < 7; ++c)
+        box(x + .75 + c * .38, y + .62, .3, .84, hsl(random.float(), .55, .6));
+    for (let m = 0; m < (landing ? 1 : 2); ++m)
+    {
+        const mx = x + 4.4 + m * 1.2;
+        box(mx, y + .14, .1, .5, hexColor('#cdb8a5'));
+        box(mx - .16, y + .62, .42, .68, hsl(random.float(), .5, .55));
+        drawTile(vec2(mx + .05, y + 1.44), vec2(.28), icons.circle, hexColor('#e9dccb'));
+    }
+}
+
+// bookshelves and a big desk
+function drawLawFirm(x, y, night, landing, random)
+{
+    const books = 22, bookW = 6.38 / books;
+    for (let s = 0; s < 3; ++s)
+    {
+        const sy = y + .72 + s * .6;
+        box(x + .3, sy, ROOM_W - .6, .07, hexColor('#4d3524'));
+        for (let b = 0; b < books; ++b)
+            box(x + .4 + b * bookW, sy + .07, bookW - .05, random.float(.28, .44), hsl(random.float(0, .15), .42, random.float(.24, .42)));
+    }
+    box(x + 2.2, y + .14, 2.6, .6, hexColor('#3f2a1c'));
+}
+
+// a chandelier, art and a grand piano
+function drawPenthouse(x, y)
+{
+    box(x + 3.44, y + 2.35, .12, .41, hexColor('#e3c878'));
+    for (let c = -2; c <= 2; ++c)
+        drawTile(vec2(x + 3.5 + c * .3, y + 2.3 - abs(c) * -.06), vec2(.17), icons.circle, hexColor('#ffe9a8'));
+    drawTile(vec2(x + 3.5, y + 2.3), vec2(2.4), icons.glow, new Color(1, .9, .6, .25));
+    box(x + .6, y + .14, 1.8, .54, hexColor('#15131e'));
+    box(x + .6, y + .68, .9, .22, hexColor('#15131e'));
+    box(x + 4.8, y + .14, 1.7, .42, hexColor('#a64d79'));
+    box(x + 4.8, y + .56, .3, .3, hexColor('#a64d79'));
+}
+
+const ROOM_FURNITURE =
+{
+    apartment: drawApartment,
+    office:    drawDesks,
+    startup:   drawDesks,
+    cafe:      drawCafe,
+    gym:       drawGym,
+    boutique:  drawBoutique,
+    lawFirm:   drawLawFirm,
+    penthouse: drawPenthouse,
+};
+
+///////////////////////////////////////////////////////////////////////////////
 export function drawLobbyRoom(room, x, y, night)
 {
     // marble walls with brass lines, the grandest room in the tower

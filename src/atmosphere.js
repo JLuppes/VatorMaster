@@ -9,7 +9,7 @@ import {
     cameraPos, clamp, Color, drawRect, drawTile, EngineObject, getCameraSize, hsl, lerp, Light,
     lightSystem, LightSystemPlugin, mod, ParallaxLayer, particleEffect, percent,
     PI, postProcess, PostProcessPlugin, postProcessEffects, postProcessGlow, postProcessVignette,
-    RandomGenerator, setShader, Shader, time, vec2, WHITE,
+    rand, RandomGenerator, setShader, Shader, time, vec2, WHITE,
 } from 'littlejsengine';
 import { building, cabs, icons, run } from './state.js';
 import { CAB_H, FLOOR_H, ROOM_W } from './constants.js';
@@ -518,7 +518,7 @@ function lightTower()
 // a slow puff from a rooftop unit, more of them in the cool of the evening
 export function rooftopSteam()
 {
-    if (!lightSystem || Math.random() > .012)
+    if (!lightSystem || rand() > .012)
         return;
     particleEffect('steam', vec2(building.left + 3, floorY(building.floors) + 1), {scale: .8, emitTime: .5});
 }

@@ -17,6 +17,7 @@ export const CAB_W       = 1.8;
 export const CAB_H       = 2.45;
 export const WALK_SPEED  = 2.4;    // units per second
 export const MAX_LANES   = 3;      // cabs per shaft
+export const MAX_SHAFTS  = 3;
 export const MAX_FLOORS  = 30;
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -26,6 +27,7 @@ export const DAY_START_HOUR = 7;
 export const DAY_END_HOUR   = 19;
 export const DAY_SECONDS    = 150;  // real seconds in a working day at normal speed
 export const CLOSING_GRACE  = 14;   // seconds after closing time to finish the last trips
+export const RUSH_HOURS     = [[7.5, 10], [11.5, 14], [16.5, 19]]; // from and to, as marked on the day bar
 
 ///////////////////////////////////////////////////////////////////////////////
 // Economy and rating
@@ -36,6 +38,7 @@ export const VIP_FEE_MULT  = 6;     // a VIP pays this many times their tenant's
 export const VIP_INFLUENCE = 3.5;    // a VIP review moves the building rating this much more
 export const RATING_RATE   = .01;   // how far one review moves the rating
 export const MAX_STRIKES   = 3;     // board warnings before you are fired
+export const MAX_FEED      = 40;    // reviews kept on the phone
 
 // lowest building rating the board accepts at the end of a given day
 export const ratingFloorForDay = (day)=> min(1.8 + day * .07, 3.4);
