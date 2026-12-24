@@ -563,11 +563,7 @@ function createMenu(config)
             // or d-pad press will then select the initial item.
             if (inputModality !== 'pointer')
             {
-                const targets = focusableItems(handle);
-                let pick = null;
-                if (cfg.initialItemId)
-                    pick = targets.find(t => t.item.itemId === cfg.initialItemId);
-                if (!pick) pick = targets[0];
+                const pick = initialFocusTarget(handle);
                 if (pick) setSelected(pick.focusEl);
             }
             if (cfg.onShow) cfg.onShow();
@@ -2714,14 +2710,23 @@ function findGridCellEntry(items, grid, cellIndex)
     return items.find(e => e.item === grid && e.cellIndex === cellIndex);
 }
 
-// Select the first focusable target and play the nav sound. Used to "wake
-// up" a menu that was opened in pointer mode (no selection) when the user
-// presses any nav input. Safe to call on empty menus — no-ops.
-function selectFirstFocusable(menu)
+// The target a menu starts on: its initialItemId item, or the first focusable
+// one if that isn't set or can't be focused. Undefined on empty menus.
+function initialFocusTarget(menu)
 {
     const items = focusableItems(menu);
-    if (!items.length) return;
-    setSelected(items[0].focusEl);
+    const id = menu._cfg.initialItemId;
+    return (id && items.find(t => t.item.itemId === id)) || items[0];
+}
+
+// Select the menu's initial target and play the nav sound. Used to "wake
+// up" a menu that was opened in pointer mode (no selection) when the user
+// presses any nav input. Safe to call on empty menus — no-ops.
+function selectInitialFocusable(menu)
+{
+    const pick = initialFocusTarget(menu);
+    if (!pick) return;
+    setSelected(pick.focusEl);
     if (menuSounds.select) menuSounds.select();
 }
 
@@ -2735,6 +2740,10 @@ function focusBy(menu, delta)
     const items = focusableItems(menu);
     if (!items.length) return;
     const cur = selectedIndex(menu);
+
+    // No selection yet: start on the menu's initial item if it names one, so
+    // a dialog opened by mouse still starts on its safe choice.
+    if (cur < 0 && menu._cfg.initialItemId) { selectInitialFocusable(menu); return; }
 
     if (cur >= 0 && items[cur].cellIndex !== undefined)
     {
@@ -2780,9 +2789,9 @@ function focusBy(menu, delta)
 
 function activateFocused(menu)
 {
-    // No selection yet — first Enter/A picks the first item so the user
+    // No selection yet — first Enter/A picks the initial item so the user
     // gets feedback rather than a no-op. Activation requires a second press.
-    if (!selectedEl) { selectFirstFocusable(menu); return; }
+    if (!selectedEl) { selectInitialFocusable(menu); return; }
     // The element's own click handler fires menuSounds.activate via the
     // wrapped listener installed by the builder, so no need to fire here.
     selectedEl.click();
@@ -2793,8 +2802,8 @@ function adjustFocused(menu, delta)
     const items = focusableItems(menu);
     const cur = selectedIndex(menu);
     // No selection (pointer-mode open, then keyboard left/right) — wake up
-    // the menu by picking the first item. Same UX as focusBy's first press.
-    if (cur < 0) { selectFirstFocusable(menu); return; }
+    // the menu by picking the initial item. Same UX as focusBy's first press.
+    if (cur < 0) { selectInitialFocusable(menu); return; }
     const entry = items[cur];
     const h = entry.handle;
     if (h.type === 'slider')
