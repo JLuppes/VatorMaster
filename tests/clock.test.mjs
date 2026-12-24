@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { constants, game, state } from './helpers.mjs';
+import { rushLabel } from '../src/clock.js';
 
 test('the clock names each part of the day', () =>
 {
@@ -9,8 +10,8 @@ test('the clock names each part of the day', () =>
         [11.5, 'LUNCH RUSH'], [13.99, 'LUNCH RUSH'], [14, 'STEADY'], [16.49, 'STEADY'], [16.5, 'EVENING RUSH'],
         [18.9, 'EVENING RUSH'], [19, 'CLOSING UP']];
     for (const [hour, label] of labels)
-        assert.equal(game.rushLabel(hour), label, `at ${hour}`);
+        assert.equal(rushLabel(hour), label, `at ${hour}`);
 
     state.setGameState('night');
-    assert.equal(game.rushLabel(8), 'CLOSED');
+    assert.equal(rushLabel(8), 'CLOSED');
 });

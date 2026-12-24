@@ -18,7 +18,8 @@ import {
     buyUpgrade, computeStats, currentPolicy, upgradeBlocked, upgradeCost, upgradeNextLevel,
     upgradeVisible,
 } from './progress.js';
-import { markShopOpened, setGameSpeed, startNextDay } from './game.js';
+import { setGameSpeed } from './clock.js';
+import { markShopOpened } from './hint.js';
 import { RADIUS, UI, UI_FONT } from './theme.js';
 
 export const PHONE_W = 300;
@@ -312,7 +313,8 @@ function uiTabIcon(ctx, id, x, y, color)
 ///////////////////////////////////////////////////////////////////////////////
 // The whole phone
 
-export function drawPhone(ctx = mainContext)
+// openNextDay runs when the night's button is pressed
+export function drawPhone(openNextDay, ctx = mainContext)
 {
     phoneLayout();
     if (!phoneShows())
@@ -360,7 +362,7 @@ export function drawPhone(ctx = mainContext)
     {
         const fired = run.report && run.report.fired;
         if (uiButton(ctx, 14, contentBottom + 10, W - 28, 40, `OPEN DAY ${run.day + 1}`, {size: 16, enabled: !fired}))
-            startNextDay();
+            openNextDay();
     }
 
     const tabW = (W - 28) / 3;

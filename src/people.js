@@ -5,18 +5,18 @@
 */
 
 import {
-    abs, clamp, Color, drawRect, drawText, drawTile, EngineObject, hsl, lerp, max, min, percent,
-    PI, rand, randInt, randPick, time, timeDelta, Timer, vec2,
+    abs, clamp, Color, drawRect, drawText, drawTile, EngineObject, hsl, lerp, max, min,
+    particleEffect, percent, PI, rand, randInt, randPick, time, timeDelta, Timer, vec2,
 } from 'littlejsengine';
-import { building, crowd, icons, run, stats } from './state.js';
+import { building, crowd, icons, run, sfx, stats } from './state.js';
 import {
     DAY_END_HOUR, DAY_SECONDS, DAY_START_HOUR, EARLY_DEMAND, FIRST_NAMES, FLOOR_H,
     LAST_INITIALS, ROOM_W, TENANT_TYPES, WALK_SPEED,
 } from './constants.js';
 import { currentPolicy, submitReview } from './progress.js';
-import {
-    allRooms, box, floorLabel, floorY, hexColor, isFarView, label, roomColumns,
-} from './building.js';
+import { phoneNotifyReview } from './phone.js';
+import { allRooms, floorLabel, floorY, isFarView, label, roomColumns } from './building.js';
+import { box, hexColor } from './draw.js';
 
 export const SKIN_TONES = ['#f2cfb3', '#e0ac85', '#c68a5e', '#8d5a3a', '#5f3c26'];
 
@@ -150,7 +150,9 @@ export class Person extends EngineObject
         queue.splice(queue.indexOf(this), 1);
         this.state = 'quit';
         this.exitX = this.pos.x < (building.left + building.right) / 2 ? building.left + .6 : building.right - .6;
-        submitReview(this, true);
+        const review = submitReview(this, true);
+        phoneNotifyReview(review);
+        showReview(this, review, true);
     }
 
     // steps out of a cab onto the destination floor
@@ -159,7 +161,9 @@ export class Person extends EngineObject
         this.pos = vec2(x, floorY(this.dest));
         this.state = 'exit';
         this.cab = undefined;
-        submitReview(this, false);
+        const review = submitReview(this, false);
+        phoneNotifyReview(review);
+        showReview(this, review, false);
     }
 
     leaveTower()
@@ -269,6 +273,30 @@ export class FloatText extends EngineObject
     {
         const alpha = clamp(1 - this.life.getPercent()) * 1.6;
         drawText(this.text, this.pos, .72, this.textColor.scale(1, min(alpha, 1)), .09, new Color(.07, .09, .14, min(alpha, 1)));
+    }
+}
+
+// floating feedback in the tower
+function showReview(person, review, quit)
+{
+    const {stars, pay} = review;
+
+    // out over the rooms, where it does not cover the cabs' labels
+    const head = person.pos.add(vec2(person.side * (person.shaft.w / 2 + .9), 1.7));
+    if (quit)
+    {
+        new FloatText('1★', head, '#ff6b5e');
+        sfx.quit.play(undefined, .5);
+    }
+    else
+    {
+        new FloatText(`$${pay}`, head, stars >= 4 ? '#9bf07a' : stars >= 2.5 ? '#fff2b0' : '#ffb08a');
+        if (stars >= 4.5)
+            person.vip ? sfx.vipTip.play(undefined, .6) : sfx.tip.play(undefined, .35);
+        if (stars >= 4.5)
+            particleEffect('sparkle', person.pos.add(vec2(0, 1)), {scale: .7, emitTime: .25});
+        if (person.vip && stars >= 4)
+            particleEffect('confetti', person.pos.add(vec2(0, 1)), {scale: .6});
     }
 }
 

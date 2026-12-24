@@ -84,7 +84,7 @@ test('each policy sets what VIPs and regulars pay and how much they count', () =
     {
         game.startRun(constants.SCENARIOS[0]);
         Object.assign(state.run, { policy, rating: 3 });
-        progress.submitReview(addRider(0, 3, { vip, type: 'penthouse' }), false, true);
+        progress.submitReview(addRider(0, 3, { vip, type: 'penthouse' }), false);
         return { pay: state.run.feed[0].pay, change: state.run.rating - 3 };
     };
     const regular = review(0, false), vip = review(0, true);

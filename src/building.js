@@ -14,32 +14,8 @@ import { building, icons, run, setBuilding, stats } from './state.js';
 import {
     CAB_W, FLOOR_H, GROWTH_PLAN, LANE_W, MAX_FLOORS, ROOM_W, START_TENANTS, TENANT_TYPES,
 } from './constants.js';
-import { currentSky, duskAmount, effectsOn, nightAmount, outdoor } from './atmosphere.js';
-
-///////////////////////////////////////////////////////////////////////////////
-// Small color helpers, colors are made once and kept
-
-export const colorCache = new Map;
-export function hexColor(hex)
-{
-    let color = colorCache.get(hex);
-    if (!color)
-        colorCache.set(hex, color = new Color().setHex(hex));
-    return color;
-}
-
-// draw a rect given its left edge and bottom
-export function box(x, y, w, h, color)
-{
-    drawRect(vec2(x + w / 2, y + h / 2), vec2(w, h), color);
-}
-
-// a color that fades out downward, or upward when flipped, from its left edge and bottom like box
-// it is a sprite because the engine's gradients leave the sprite batch, which is slow in every room
-export function shade(x, y, w, h, color, flip)
-{
-    drawTile(vec2(x + w / 2, y + h / 2), vec2(w, h), icons.fade, color, flip ? PI : 0);
-}
+import { box, hexColor, shade } from './draw.js';
+import { currentSky, duskAmount, effectsOn, nightAmount, outdoor } from './sky.js';
 
 ///////////////////////////////////////////////////////////////////////////////
 // Creating the building, it always starts small and a level grows it from there

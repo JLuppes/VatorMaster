@@ -4,7 +4,7 @@
     and the end of day books.
 */
 
-import { abs, clamp, lerp, particleEffect, randPick, vec2 } from 'littlejsengine';
+import { abs, clamp, lerp, randPick } from 'littlejsengine';
 import { building, cabs, gameState, run, setRun, sfx, stats, upgradeLevel } from './state.js';
 import {
     MAINTENANCE, MAX_FEED, MAX_LANES, MAX_SHAFTS, MAX_STRIKES, PAY_BY_STARS, POLICIES, RATING_RATE,
@@ -12,9 +12,7 @@ import {
     VIP_INFLUENCE,
 } from './constants.js';
 import { addFloors, buildingCabCount, moveInPenthouse, widenBuilding } from './building.js';
-import { FloatText } from './people.js';
 import { applyPendingConstruction } from './cabs.js';
-import { phoneNotifyReview } from './phone.js';
 
 export function newRun()
 {
@@ -176,8 +174,9 @@ export function payShareForStars(stars)
 // the pay multiplier for the building's reputation: .8 at 1 star to 1.25 at 5 stars
 export const reputationPay = ()=> lerp(.8, 1.25, (run.rating - 1) / 4);
 
-// a person finished their trip (or gave up), work out the stars and pay them out
-export function submitReview(person, quit, silent)
+// a person finished their trip (or gave up), work out the stars and pay them out,
+// showing the review is up to the caller
+export function submitReview(person, quit)
 {
     const policy = currentPolicy();
     const tenant = TENANT_TYPES[person.tenantType];
@@ -249,29 +248,7 @@ export function submitReview(person, quit, silent)
         today.best = review;
     if (!today.worst || stars < today.worst.stars)
         today.worst = review;
-    phoneNotifyReview(review);
-
-    if (silent)
-        return;
-
-    // floating feedback in the tower
-    // out over the rooms, where it does not cover the cabs' labels
-    const head = person.pos.add(vec2(person.side * (person.shaft.w / 2 + .9), 1.7));
-    if (quit)
-    {
-        new FloatText('1★', head, '#ff6b5e');
-        sfx.quit.play(undefined, .5);
-    }
-    else
-    {
-        new FloatText(`$${pay}`, head, stars >= 4 ? '#9bf07a' : stars >= 2.5 ? '#fff2b0' : '#ffb08a');
-        if (stars >= 4.5)
-            person.vip ? sfx.vipTip.play(undefined, .6) : sfx.tip.play(undefined, .35);
-        if (stars >= 4.5)
-            particleEffect('sparkle', person.pos.add(vec2(0, 1)), {scale: .7, emitTime: .25});
-        if (person.vip && stars >= 4)
-            particleEffect('confetti', person.pos.add(vec2(0, 1)), {scale: .6});
-    }
+    return review;
 }
 
 ///////////////////////////////////////////////////////////////////////////////

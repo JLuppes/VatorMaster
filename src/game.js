@@ -16,24 +16,26 @@ import {
 } from 'littlejsengine';
 import {
     building, cabs, clearCabs, clearCrowd, crowd, gameSpeed, gameState, run, selectedCab,
-    setGameState, setIcons, setSelectedCab, setSfx, setSpeedValue, sfx, stats,
+    setGameState, setIcons, setSelectedCab, setSfx, sfx, stats,
 } from './state.js';
 import {
-    CAB_H, CLOSING_GRACE, DAY_END_HOUR, DAY_SECONDS, DAY_START_HOUR, FLOOR_H, LANE_W, RUSH_HOURS,
+    CAB_H, CLOSING_GRACE, DAY_END_HOUR, DAY_START_HOUR, FLOOR_H, LANE_W, RUSH_HOURS,
     SCENARIOS, START_TENANTS, TENANT_TYPES,
 } from './constants.js';
 import { applyScenario, makeDayReport, newRun, resetDayStats, submitReview } from './progress.js';
 import {
-    box, createBuilding, drawFloorNumber, floorLabel, floorY, hexColor,
-    overnightChanges, roomColumns,
+    createBuilding, drawFloorNumber, floorLabel, floorY, overnightChanges, roomColumns,
 } from './building.js';
+import { clock, currentHour, formatClock, rushLabel, setGameSpeed } from './clock.js';
+import { box, hexColor } from './draw.js';
+import { currentHint, hint } from './hint.js';
 import { createAtmosphere, rooftopSteam, setEffects, updateAtmosphere } from './atmosphere.js';
 import { Person, spawnPeople } from './people.js';
 import { clearSavedRun, getSavedRun, restoreRun, saveRun } from './savedRun.js';
 import { applyPendingConstruction, rebuildCabs } from './cabs.js';
 import {
-    drawPhone, mouseOverPhone, phone, phoneInput, phoneScreenWidth, uiHeading, uiRound, uiText,
-    uiWrap,
+    drawPhone, mouseOverPhone, phone, phoneInput, phoneNotifyReview, phoneScreenWidth, uiHeading,
+    uiRound, uiText, uiWrap,
 } from './phone.js';
 import { levelPicture } from './levelCards.js';
 import { RADIUS, UI, UI_FONT } from './theme.js';
@@ -46,55 +48,11 @@ import {
 import { SoundGenerator } from './lib/gameFx.js';
 import { DEFAULT_ICON_NAMES, drawToTexture, initDefaultAtlas } from './lib/textureGenerator.js';
 
-export let dayClock = 0;         // seconds into this day
-export let closingClock = 0;     // seconds since closing time
-export let nightClock = 0;       // seconds since the night began
 export let currentScenario = SCENARIOS[0]; // restarting plays this level again
 
 // camera state: the fit to the tower, eased, plus the player's zoom and pan
 export let fitScale = 20, fitPos = vec2(0, 10), viewZoom = 1, viewPan = vec2();
 export let dragLast;
-
-///////////////////////////////////////////////////////////////////////////////
-// Clock
-
-export function currentHour()
-{
-    if (gameState === 'night' || gameState === 'over')
-        return min(DAY_END_HOUR + nightClock * .25, 21.5);
-    if (gameState === 'title')
-        return 19.6; // dusk, with the lights coming on
-    return lerp(DAY_START_HOUR, DAY_END_HOUR, dayClock / DAY_SECONDS);
-}
-
-export function formatClock(hour)
-{
-    const h = Math.floor(hour), m = Math.floor((hour - h) * 6) * 10;
-    return `${(h + 11) % 12 + 1}:${m ? m : '00'} ${h < 12 ? 'AM' : 'PM'}`;
-}
-
-// the first rush is named from opening time and the last until closing, a little wider than the day bar marks them
-export function rushLabel(hour)
-{
-    const [morning, lunch, evening] = RUSH_HOURS;
-    if (gameState === 'night')
-        return 'CLOSED';
-    if (hour >= DAY_END_HOUR)
-        return 'CLOSING UP';
-    if (hour < morning[1])
-        return 'MORNING RUSH';
-    if (hour >= lunch[0] && hour < lunch[1])
-        return 'LUNCH RUSH';
-    if (hour >= evening[0])
-        return 'EVENING RUSH';
-    return 'STEADY';
-}
-
-export function setGameSpeed(speed)
-{
-    setSpeedValue(speed);
-    setTimeScale(gameState === 'night' ? 1 : speed);
-}
 
 ///////////////////////////////////////////////////////////////////////////////
 // The flow of a run
@@ -144,7 +102,7 @@ export function clearTower()
 export function startDay()
 {
     setGameState('day');
-    dayClock = closingClock = nightClock = 0;
+    clock.day = clock.closing = clock.night = 0;
     resetDayStats();
     setGameSpeed(1);
     phone.tab = 'feed';
@@ -169,7 +127,7 @@ export function finishDay()
     for (const person of [...crowd])
     {
         if (person.state !== 'exit' && person.state !== 'quit')
-            submitReview(person, true, true);
+            phoneNotifyReview(submitReview(person, true));
         person.destroy();
     }
     clearCrowd();
@@ -178,7 +136,7 @@ export function finishDay()
 
     makeDayReport();
     setGameState('night');
-    nightClock = 0;
+    clock.night = 0;
     setTimeScale(1);
 
     if (run.report.fired)
@@ -213,32 +171,6 @@ export function startNextDay()
 }
 
 ///////////////////////////////////////////////////////////////////////////////
-// First day coaching
-
-export const hint = {boarded: false, shopOpened: false};
-export function markFirstBoarding() { hint.boarded = true; }
-export function markShopOpened(tab) { if (tab === 'shop') hint.shopOpened = true; }
-
-export function currentHint()
-{
-    if (gameState !== 'day' || run.day > 2)
-        return '';
-    const anyStops = cabs.some(c=> c.stops.length || c.state !== 'idle');
-    const someoneWaiting = building.shafts.some(s=> s.queues.some(q=> q.length));
-    if (!hint.boarded)
-        return someoneWaiting && !anyStops ? 'People are waiting! Click inside the shaft at their floor to send that cab there.' :
-            anyStops ? 'Doors open when the cab arrives, and people get on.' :
-            'Good morning. Your job is the cabs. Watch the floors for people heading to the doors.';
-    if (!run.today.trips && !run.today.quits)
-        return 'Gold figures in the shaft are riders who want that floor, one figure each. Click there to queue the stop.';
-    if (!hint.shopOpened && run.money >= 70)
-        return 'Riders rated you, and that paid you. Spend it in the UPGRADES tab on the phone.';
-    if (run.day === 1)
-        return `Tip: hover a floor and press ${cabs.length > 1 ? 'a cab number' : '1'} to send ${cabs.length > 1 ? 'that cab' : 'the cab'} there. Click a queued stop again to cancel it. Space pauses.`;
-    return '';
-}
-
-///////////////////////////////////////////////////////////////////////////////
 export function gameInit()
 {
     setCanvasPixelRatio(Math.min(devicePixelRatio, 2));
@@ -248,7 +180,7 @@ export function gameInit()
     createSounds();
     initSave();
     backToAttract();
-    createAtmosphere();
+    createAtmosphere(drawTargetHighlight);
     createMenus();
     showMenu('title');
 }
@@ -412,14 +344,14 @@ export function gameUpdate()
         return;
 
     const hour = currentHour();
-    dayClock += timeDelta;
+    clock.day += timeDelta;
     if (hour < DAY_END_HOUR)
         spawnPeople(hour);
     else
     {
         // closing up: finish the last trips, or send them home
-        closingClock += timeDelta;
-        if (!crowd.length || closingClock > CLOSING_GRACE)
+        clock.closing += timeDelta;
+        if (!crowd.length || clock.closing > CLOSING_GRACE)
             finishDay();
     }
 }
@@ -432,7 +364,7 @@ export function gameUpdatePost()
     if (gameState === 'title')
         animateTitle();
     if (gameState === 'night')
-        nightClock += timeDelta; // this runs on paused frames too, so the evening goes on behind a menu
+        clock.night += timeDelta; // this runs on paused frames too, so the evening goes on behind a menu
     if (paused || !isPlaying())
         return;
 
@@ -571,7 +503,7 @@ export function gameRenderPost()
 {
     drawTooltip();
     drawHud();
-    drawPhone();
+    drawPhone(startNextDay);
 }
 
 const HUD_W = 372, HUD_H = 56;   // in phone units, so it grows with the phone

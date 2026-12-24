@@ -115,7 +115,7 @@ function fakeContext()
 function drawPhoneTexts()
 {
     const context = fakeContext();
-    drawPhone(context);
+    drawPhone(game.startNextDay, context);
     return context.texts;
 }
 

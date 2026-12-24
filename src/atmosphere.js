@@ -11,64 +11,24 @@ import {
     PI, postProcess, PostProcessPlugin, postProcessEffects, postProcessGlow, postProcessVignette,
     rand, RandomGenerator, setShader, Shader, time, vec2, WHITE,
 } from 'littlejsengine';
-import { building, cabs, icons, run } from './state.js';
+import { building, cabs, icons } from './state.js';
 import { CAB_H, FLOOR_H, ROOM_W } from './constants.js';
+import { drawTower, floorY, isOnScreenBox, roomDarkness } from './building.js';
+import { currentHour } from './clock.js';
+import { box, hexColor } from './draw.js';
 import {
-    box, drawTower, floorY, hexColor, isOnScreenBox, roomDarkness,
-} from './building.js';
-import { currentHour, drawTargetHighlight } from './game.js';
-
-///////////////////////////////////////////////////////////////////////////////
-// Hour of the day to colors
-
-// light is what the scene is multiplied by, so night needs no darker art
-const SKY_KEYS =
-[
-    {h: 0,    top: '#0b1030', low: '#1a2147', light: '#4a5490'},
-    {h: 5.5,  top: '#101a42', low: '#2d2f5e', light: '#5a609a'},
-    {h: 7,    top: '#4a79b8', low: '#f7b98b', light: '#ffeada'},
-    {h: 9,    top: '#3f8fdc', low: '#c4e8f7', light: '#ffffff'},
-    {h: 16,   top: '#4793da', low: '#cfeaf4', light: '#ffffff'},
-    {h: 17.6, top: '#5a78bd', low: '#fbc98d', light: '#fff0dc'},
-    {h: 18.7, top: '#53509c', low: '#f6915f', light: '#e9b7a4'},
-    {h: 20,   top: '#1c2158', low: '#6b3f72', light: '#5f629f'},
-    {h: 24,   top: '#0b1030', low: '#1a2147', light: '#4a5490'},
-];
-
-export function skyColors(hour)
-{
-    let i = 0;
-    while (i < SKY_KEYS.length - 2 && hour >= SKY_KEYS[i + 1].h)
-        ++i;
-    const a = SKY_KEYS[i], b = SKY_KEYS[i + 1], t = percent(hour, a.h, b.h);
-    const mix = (key)=> hexColor(a[key]).lerp(hexColor(b[key]), t);
-    return {top: mix('top'), low: mix('low'), light: mix('light')};
-}
-
-// the sky as it is right now, weather included
-export const currentSky = ()=> mood.sky;
-
-// 1 at the middle of the sunset
-export const duskAmount = (hour)=> clamp(1 - Math.abs(hour - 18.3) / 1.4) * (mood.rain ? .3 : 1);
-
-// 0 in full daylight, 1 at full night
-export const nightAmount = (hour)=> hour < 12 ? percent(hour, 7.5, 5.5) : percent(hour, 18, 20);
-
-// 0 with every lamp off, 1 with them all lit, a little ahead of the dark
-const lampAmount = (hour)=> hour < 12 ? percent(hour, 8, 6.5) : percent(hour, 17, 18.7);
-
-// every fourth day is wet, starting with the third
-const isRaining = ()=> run.day % 4 === 3;
+    clearOutdoorColors, effectsOn, mood, NIGHT_LIGHT, outdoor, updateMood,
+} from './sky.js';
 
 ///////////////////////////////////////////////////////////////////////////////
 // Setup, once, in gameInit
 
-let mood;      // this frame's hour, colors and lamp level
 let skyShader;
 
-export function createAtmosphere()
+// drawOverlay draws over the tower, before its lights
+export function createAtmosphere(drawOverlay)
 {
-    updateMood();
+    updateMood(currentHour());
     skyShader = new Shader(SKY_CODE, '', {
         zenith: mood.sky.top, horizon: mood.sky.low, sceneLight: mood.sky.light,
         sun: vec2(.5), night: 0, cover: 0, aspect: 1,
@@ -77,7 +37,7 @@ export function createAtmosphere()
     new WorldLayer(-2000, drawSky);
     createSkyline();
     new WorldLayer(-900, drawStreet, lightStreet);
-    new WorldLayer(-100, ()=> { drawTower(mood.hour); drawTargetHighlight(); }, lightTower);
+    new WorldLayer(-100, ()=> { drawTower(mood.hour); drawOverlay(); }, lightTower);
     createStreetLamps();
 
     // lights first, so the bloom sees the lit scene
@@ -92,30 +52,11 @@ export function setEffects(on)
     lightSystem.enabled = postProcess.enabled = on;
 }
 
-export const effectsOn = ()=> !!lightSystem?.enabled;
-
 // called once a frame, before anything draws
 export function updateAtmosphere()
 {
-    updateMood();
+    updateMood(currentHour());
     applyMood();
-}
-
-function updateMood()
-{
-    const hour = currentHour();
-    mood = {hour, sky: skyColors(hour), night: nightAmount(hour), lamps: lampAmount(hour), rain: isRaining()};
-    if (mood.rain)
-    {
-        const gray = hexColor('#8fa0b4').lerp(hexColor('#232a44'), mood.night);
-        mood.sky.top = mood.sky.top.lerp(gray, .88);
-        mood.sky.low = mood.sky.low.lerp(gray.lerp(WHITE, .18 * (1 - mood.night)), .85);
-        mood.sky.light = mood.sky.light.multiply(hexColor('#d3dcea'));
-        mood.lamps = lerp(mood.lamps, 1, .35);
-    }
-
-    // light only shows where it is dark, more than that burns out one color channel and tints the rest
-    mood.spill = mood.lamps * clamp((1 - mood.sky.light.g) * 1.7);
 }
 
 function applyMood()
@@ -278,20 +219,6 @@ function paintSkyline(context, canvas, row, onlyWindows)
 ///////////////////////////////////////////////////////////////////////////////
 // The street: rain, trees, sidewalk, road and cars
 
-const NIGHT_LIGHT = new Color(.34, .38, .62);
-const outdoorColors = new Map;
-
-// the color of a thing outdoors, only darkened here when the light system is not doing it
-export function outdoor(hex)
-{
-    if (effectsOn())
-        return hexColor(hex);
-    let color = outdoorColors.get(hex);
-    if (!color)
-        outdoorColors.set(hex, color = hexColor(hex).multiply(WHITE.lerp(NIGHT_LIGHT, mood.night)));
-    return color;
-}
-
 // spots along the sidewalk that step away from both sides of the tower, however wide it grows
 const curbSpot = (i, start, gap)=> i % 2 ?
     building.right + start + (i >> 1) * gap : building.left - start - (i >> 1) * gap;
@@ -305,7 +232,7 @@ const cars = Array.from({length: 7}, (_, i)=>
 
 function drawStreet()
 {
-    outdoorColors.clear();
+    clearOutdoorColors();
     mood.rain && drawRain();
 
     const view = getCameraSize(), left = cameraPos.x - view.x / 2 - 1, right = left + view.x + 2, width = right - left;

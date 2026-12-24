@@ -14,10 +14,11 @@ import {
 } from './state.js';
 import { CAB_COLORS, CAB_H, CAB_LETTERS, CAB_W, FLOOR_H, MAX_LANES } from './constants.js';
 import {
-    addShaftColumn, addTenantRoomColumn, box, floorY, hexColor, isFarView, label, laneX,
-    layoutBuilding, longestWait, shade,
+    addShaftColumn, addTenantRoomColumn, floorY, isFarView, label, laneX, layoutBuilding,
+    longestWait,
 } from './building.js';
-import { markFirstBoarding } from './game.js';
+import { box, hexColor, shade } from './draw.js';
+import { markFirstBoarding } from './hint.js';
 
 export class Cab extends EngineObject
 {
