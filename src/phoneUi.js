@@ -2,6 +2,7 @@
     Vator Master - UI drawing
     Text, cards, stars, buttons and icons for the 2D canvas, used by the phone and the HUD. The
     buttons are immediate mode: drawing one also says whether it was clicked.
+    Not built on uiSystem: see docs/adr/0001-phone-and-hud-not-on-uisystem.md.
 */
 
 import { clamp, PI } from 'littlejsengine';

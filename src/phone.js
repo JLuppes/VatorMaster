@@ -3,6 +3,7 @@
     The UpRate app every resident uses, and the player's main screen. It is drawn on the 2D
     canvas above everything, as an immediate mode UI. Layout numbers are in phone units, 300
     wide. phoneTabs.js draws what is in each tab.
+    Not built on uiSystem: see docs/adr/0001-phone-and-hud-not-on-uisystem.md.
 */
 
 import { clamp, lerp, mainContext, max } from 'littlejsengine';
