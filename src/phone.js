@@ -312,12 +312,11 @@ function uiTabIcon(ctx, id, x, y, color)
 ///////////////////////////////////////////////////////////////////////////////
 // The whole phone
 
-export function drawPhone()
+export function drawPhone(ctx = mainContext)
 {
     phoneLayout();
     if (!phoneShows())
         return;
-    const ctx = mainContext;
     ctx.save();
     ctx.translate(phone.x, phone.y);
     ctx.scale(phone.s, phone.s);
