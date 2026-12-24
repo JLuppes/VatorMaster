@@ -27,6 +27,7 @@ import {
     box, createBuilding, drawBackdrop, drawTower, floorLabel, floorY, overnightChanges,
 } from './building.js';
 import { spawnPeople } from './people.js';
+import { clearSavedRun, getSavedRun, restoreRun, saveRun } from './savedRun.js';
 import { applyPendingConstruction, rebuildCabs } from './cabs.js';
 import {
     drawPhone, mouseOverPhone, phone, PHONE_FONT, phoneInput, phoneScreenWidth, uiRound, uiText,
@@ -34,9 +35,9 @@ import {
 } from './phone.js';
 import {
     bindPauseKey, clearSubmenuStack, createHelpMenu, createMenu, createOptionsMenu,
-    createPauseMenu, createTitleMenu, getSaveData, hideAllMenus, hideMenu, installAutoPause,
+    createPauseMenu, createTitleMenu, getMenu, getSaveData, hideAllMenus, hideMenu, installAutoPause,
     isPlaying, popMenu, pushMenu, quitToTitle, resetBestScore, saveDataInit, setPlaying,
-    showGameOverDialog, showMenu, submitBestScore,
+    showConfirmDialog, showGameOverDialog, showMenu, submitBestScore,
 } from './lib/menus.js';
 import { SoundGenerator } from './lib/gameFx.js';
 import { initDefaultAtlas } from './lib/textureGenerator.js';
@@ -100,6 +101,23 @@ export function startRun(scenario = currentScenario)
     createBuilding();
     rebuildCabs();
     applyScenario(scenario);
+    beginPlay();
+}
+
+// pick up a saved run at the start of its day
+export function continueRun(saved = getSavedRun())
+{
+    clearTower();
+    newRun();
+    createBuilding();
+    restoreRun(saved);
+    currentScenario = run.scenario;
+    rebuildCabs();
+    beginPlay();
+}
+
+function beginPlay()
+{
     hint.stage = 0;
     hint.boarded = hint.shopOpened = hint.delivered = false;
     phone.tab = 'feed';
@@ -126,6 +144,7 @@ export function startDay()
     phone.tab = 'feed';
     phone.unread = 0;
     phone.scroll.feed = 0;
+    saveRun();
     sfx.morning.play(undefined, .5);
 }
 
@@ -159,6 +178,7 @@ export function finishDay()
     if (run.report.fired)
     {
         setGameState('over');
+        clearSavedRun();
 
         // only the real game counts for the record, a later level starts with the days on the clock
         const tenure = run.day - run.startDay + 1;
@@ -252,6 +272,26 @@ export function initSave()
         resetBestScore();
 }
 
+// starting over replaces the saved run, so ask first if there are finished days to lose
+function confirmNewRun(onYes)
+{
+    const saved = getSavedRun();
+    if (!saved || saved.day === saved.startDay)
+        return onYes();
+    showConfirmDialog({
+        title:   'START OVER?',
+        message: `This replaces your saved run, now on day ${saved.day}.`,
+        onYes,
+    });
+}
+
+function refreshContinue()
+{
+    const saved = getSavedRun(), button = getMenu('title').getItem('continue');
+    button.setVisible(!!saved);
+    saved && button.setLabel(`CONTINUE DAY ${saved.day}`);
+}
+
 function createMenus()
 {
     installAutoPause();
@@ -262,12 +302,18 @@ function createMenus()
         titleFx:    {fill: 'gold'},
         playLabel:  'CLOCK IN',
         playGlow:   true,
-        onPlay:     ()=> startRun(SCENARIOS[0]),
+        onPlay:     ()=> confirmNewRun(()=> startRun(SCENARIOS[0])),
+        onShow:     refreshContinue,
         revealOnClick: false,
         showBest:   true,
         formatBest: (n)=> n ? `Longest tenure: ${n} day${n > 1 ? 's' : ''}` : 'New on the job',
         items:
         [
+            {type:'button', id:'continue', label:'CONTINUE', onClick: ()=>
+            {
+                hideMenu('title');
+                continueRun();
+            }},
             {type:'button', label:'LEVELS',      onClick: ()=> pushMenu('levels')},
             {type:'button', label:'HOW TO PLAY', onClick: ()=> pushMenu('help')},
             {type:'button', label:'OPTIONS',     onClick: ()=> pushMenu('options')},
@@ -281,12 +327,12 @@ function createMenus()
         [
             ...SCENARIOS.flatMap((scenario)=>
             [
-                {type:'button', label: scenarioLabel(scenario), title: scenario.desc, onClick: ()=>
+                {type:'button', label: scenarioLabel(scenario), title: scenario.desc, onClick: ()=> confirmNewRun(()=>
                 {
                     clearSubmenuStack();
                     hideAllMenus();
                     startRun(scenario);
-                }},
+                })},
             ]),
             {type:'separator'},
             {type:'button', label:'BACK', onClick: ()=> hideMenu('levels')},
@@ -297,7 +343,8 @@ function createMenus()
         text:  'Get people where they are going. When they finish a trip they rate you on the UpRate app, and the app pays you. Better ratings pay more, and if people wait too long they take the stairs and leave one star.\n\n' +
                'CLICK A SHAFT at a floor to queue a stop for that cab. Click elsewhere on a floor to send the selected cab. Click a stop again to cancel it. Gold figures in a shaft are riders who want that floor, one figure each. A numbered badge is a queued stop and its place in that cab\'s order.\n\n' +
                'Keys: 1-9 send a cab to the floor under the mouse. Tab selects the next cab. Space pauses. Wheel zooms, arrows or WASD pan when zoomed, right-drag pans.\n\n' +
-               'Each night you get paid out, pay the bills, and the board checks your rating. Three warnings and you are fired. Good days clear a warning.',
+               'Each night you get paid out, pay the bills, and the board checks your rating. Three warnings and you are fired. Good days clear a warning.\n\n' +
+               'The game saves at the start of each day. If you leave, you continue from that morning.',
     });
     createOptionsMenu({
         extraItems: [{type:'button', label:'FULLSCREEN', onClick: toggleFullscreen}],
@@ -305,7 +352,7 @@ function createMenus()
         resetBestLabel: 'RESET LONGEST TENURE',
     });
     createPauseMenu({
-        onRestart: startRun,
+        onRestart: ()=> confirmNewRun(startRun),
         onQuit:    ()=> quitToTitle(backToAttract),
         extraItems:
         [
