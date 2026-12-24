@@ -17,6 +17,7 @@ import { createSkyline, createStreetLamps, drawStreet, lamps, lightStreet } from
 import { currentHour } from './clock.js';
 import { WorldLayer } from './draw.js';
 import { effectsOn, effectsPixelRatio, mood, sunPosition, updateMood } from './sky.js';
+import { drawTargetHighlight } from './towerInput.js';
 import { drawTower, lightTower } from './towerView.js';
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -24,8 +25,7 @@ import { drawTower, lightTower } from './towerView.js';
 
 let skyShader;
 
-// drawOverlay draws over the tower, before its lights
-export function createAtmosphere(drawOverlay)
+export function createAtmosphere()
 {
     updateMood(currentHour());
     skyShader = new Shader(SKY_CODE, '', {
@@ -36,7 +36,7 @@ export function createAtmosphere(drawOverlay)
     new WorldLayer(-2000, drawSky);
     createSkyline();
     new WorldLayer(-900, drawStreet, lightStreet);
-    new WorldLayer(-100, ()=> { drawTower(mood.hour); drawOverlay(); }, lightTower);
+    new WorldLayer(-100, ()=> { drawTower(); drawTargetHighlight(); }, lightTower);
     createStreetLamps();
 
     // lights first, so the bloom sees the lit scene

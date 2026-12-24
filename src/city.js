@@ -5,11 +5,11 @@
 
 import {
     cameraPos, Color, drawRect, drawTile, getCameraSize, hsl, lerp, Light, mod, ParallaxLayer, PI,
-    RandomGenerator, time, vec2, WHITE,
+    RandomGenerator, time, vec2,
 } from 'littlejsengine';
 import { building, icons } from './state.js';
 import { box, hexColor } from './draw.js';
-import { clearOutdoorColors, effectsOn, mood, NIGHT_LIGHT, outdoor } from './sky.js';
+import { mood, outdoor, outdoorColor } from './sky.js';
 
 ///////////////////////////////////////////////////////////////////////////////
 // Skyline, three rows drawn once each and tinted by the sky
@@ -93,7 +93,6 @@ const cars = Array.from({length: 7}, (_, i)=>
 
 export function drawStreet()
 {
-    clearOutdoorColors();
     mood.rain && drawRain();
 
     const view = getCameraSize(), left = cameraPos.x - view.x / 2 - 1, right = left + view.x + 2, width = right - left;
@@ -155,7 +154,7 @@ function drawCar(car, left, right)
     car.pos.set(x, y + .2);
     if (x < left - 6 || x > right + 6)
         return;
-    const body = effectsOn() ? color : color.multiply(WHITE.lerp(NIGHT_LIGHT, mood.night)), glass = outdoor('#bfe0ea');
+    const body = outdoorColor(color), glass = outdoor('#bfe0ea');
     const part = (dx, dy, w, h, c)=> box(dir > 0 ? x + dx : x - dx - w, y + dy, w, h, c);
 
     drawTile(vec2(x, y + .02), vec2(3.3, .4), icons.circle, new Color(.05, .06, .12, .35));

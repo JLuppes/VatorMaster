@@ -13,6 +13,7 @@ import {
 } from './constants.js';
 import { addFloors, buildingCabCount, moveInPenthouse, widenBuilding } from './building.js';
 import { applyPendingConstruction } from './cabs.js';
+import { phoneNotifyReview } from './phoneState.js';
 
 export function newRun()
 {
@@ -174,8 +175,8 @@ function payShareForStars(stars)
 // the pay multiplier for the building's reputation: .8 at 1 star to 1.25 at 5 stars
 const reputationPay = ()=> lerp(.8, 1.25, (run.rating - 1) / 4);
 
-// a person finished their trip (or gave up), work out the stars and pay them out,
-// showing the review is up to the caller
+// a person finished their trip (or gave up), work out the stars, pay them out
+// and put the review on the phone, showing it in the tower is up to the caller
 export function submitReview(person, quit)
 {
     const policy = currentPolicy();
@@ -248,6 +249,7 @@ export function submitReview(person, quit)
         today.best = review;
     if (!today.worst || stars < today.worst.stars)
         today.worst = review;
+    phoneNotifyReview(review);
     return review;
 }
 

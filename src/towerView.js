@@ -8,20 +8,19 @@ import {
     cameraScale, clamp, Color, drawRect, drawText, drawTile, lerp, max, PI, time, timeReal, vec2,
 } from 'littlejsengine';
 import { building, cabs, icons, stats } from './state.js';
-import { CAB_H, CAB_W, FLOOR_H, LANE_W, ROOM_W } from './constants.js';
+import { CAB_H, CAB_W, FLOOR_H, LANE_W, ROOM_W, SLAB } from './constants.js';
 import { floorLabel, floorY, laneX, longestWait } from './building.js';
 import { box, hexColor, isFarView, isOnScreenBox, label, shade } from './draw.js';
-import { drawRoom, drawRoomFar, roomDarkness, SLAB } from './roomView.js';
-import { currentSky, duskAmount, mood, nightAmount, outdoor } from './sky.js';
+import { drawRoom, drawRoomFar, roomDarkness } from './roomView.js';
+import { duskAmount, mood, outdoor } from './sky.js';
 
 const POCHE = '#252b3a';        // cut walls and slabs, one dark ink like a section drawing
 
-export function drawTower(hour)
+export function drawTower()
 {
     const left = building.left, right = building.right;
     const top = floorY(building.floors);
-    const night = nightAmount(hour);
-    const light = {hour, night, ...currentSky(), walls: new Map, farWalls: new Map}; // see roomColors
+    const light = {hour: mood.hour, night: mood.night, ...mood.sky, walls: new Map, farWalls: new Map}; // see roomColors
     const poche = hexColor(POCHE);
 
     drawRoof(left, right, top);
@@ -39,7 +38,7 @@ export function drawTower(hour)
     });
 
     // the low sun warms the side it sets on
-    const dusk = duskAmount(hour);
+    const dusk = duskAmount(mood.hour);
     if (dusk > 0)
         drawTile(vec2((left + right) / 2, top / 2), vec2(top, right - left), icons.fade, new Color(1, .5, .2, .34 * dusk), PI / 2);
 

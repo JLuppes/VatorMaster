@@ -11,6 +11,8 @@ import { upgradeLevel } from './state.js';
 // World geometry, in world units (a person is about 1.2 tall)
 
 export const FLOOR_H     = 3;      // floor to floor height
+export const SLAB        = .24;    // floor thickness, it hangs down from the floor line
+export const ROOM_H      = FLOOR_H - SLAB; // what shows of a room between two slabs
 export const ROOM_W      = 7;      // width of one rentable room
 export const LANE_W      = 2.1;    // width of one cab lane in a shaft
 export const CAB_W       = 1.8;

@@ -6,7 +6,7 @@
 
 import { abs, Color, keyWasPressed, min, mousePos, mouseWasPressed, paused } from 'littlejsengine';
 import { building, cabs, gameState, selectedCab, setSelectedCab } from './state.js';
-import { FLOOR_H, LANE_W } from './constants.js';
+import { FLOOR_H, LANE_W, ROOM_H } from './constants.js';
 import { floorY } from './building.js';
 import { box, hexColor } from './draw.js';
 import { mouseOverPhone } from './phoneState.js';
@@ -57,10 +57,10 @@ export function drawTargetHighlight()
         if (target.floor !== undefined)
         {
             const y = floorY(target.floor);
-            box(building.left, y, building.right - building.left, FLOOR_H - .24, new Color(1, 1, 1, .1));
+            box(building.left, y, building.right - building.left, ROOM_H, new Color(1, 1, 1, .1));
             const cab = target.cab || cabs[selectedCab];
             const x = cab.pos.x;
-            box(x - LANE_W / 2, y, LANE_W, FLOOR_H - .24, cab.cabColor.scale(1, .3));
+            box(x - LANE_W / 2, y, LANE_W, ROOM_H, cab.cabColor.scale(1, .3));
             drawFloorNumber(target.floor, hexColor(UI.gold));
         }
     }

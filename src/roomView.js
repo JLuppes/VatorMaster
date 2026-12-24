@@ -7,12 +7,9 @@ import {
     abs, Color, drawText, drawTile, hsl, percent, RandomGenerator, vec2,
 } from 'littlejsengine';
 import { building, icons } from './state.js';
-import { FLOOR_H, ROOM_W, TENANT_TYPES } from './constants.js';
+import { ROOM_H, ROOM_W, TENANT_TYPES } from './constants.js';
 import { box, hexColor, label, shade } from './draw.js';
 import { effectsOn } from './sky.js';
-
-export const SLAB = .24;               // floor thickness, it hangs down from the floor line
-const ROOM_H = FLOOR_H - SLAB;  // what shows of a room between two slabs
 
 ///////////////////////////////////////////////////////////////////////////////
 // Wall colors

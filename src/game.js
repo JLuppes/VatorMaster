@@ -27,10 +27,10 @@ import { drawHud, drawTooltip } from './hud.js';
 import { createMenus } from './menuSetup.js';
 import { Person, spawnPeople } from './people.js';
 import { drawPhone } from './phone.js';
-import { phone, phoneInput, phoneNotifyReview } from './phoneState.js';
+import { phone, phoneInput } from './phoneState.js';
 import { applyScenario, makeDayReport, newRun, resetDayStats, submitReview } from './progress.js';
 import { clearSavedRun, getSavedRun, restoreRun, saveRun } from './savedRun.js';
-import { drawTargetHighlight, towerInput } from './towerInput.js';
+import { towerInput } from './towerInput.js';
 import { SoundGenerator } from './lib/gameFx.js';
 import {
     bindPauseKey, getSaveData, isPlaying, quitToTitle, resetBestScore, saveDataInit, setPlaying,
@@ -105,7 +105,7 @@ export function finishDay()
     for (const person of [...crowd])
     {
         if (person.state !== 'exit' && person.state !== 'quit')
-            phoneNotifyReview(submitReview(person, true));
+            submitReview(person, true);
         person.destroy();
     }
     clearCrowd();
@@ -171,7 +171,7 @@ export function gameInit()
     createSounds();
     initSave();
     backToAttract();
-    createAtmosphere(drawTargetHighlight);
+    createAtmosphere();
     createMenus({startRun, continueRun, backToAttract});
     showMenu('title');
 }

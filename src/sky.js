@@ -38,14 +38,11 @@ function skyColors(hour)
     return {top: mix('top'), low: mix('low'), light: mix('light')};
 }
 
-// the sky as it is right now, weather included
-export const currentSky = ()=> mood.sky;
-
 // 1 at the middle of the sunset
 export const duskAmount = (hour)=> clamp(1 - Math.abs(hour - 18.3) / 1.4) * (mood.rain ? .3 : 1);
 
 // 0 in full daylight, 1 at full night
-export const nightAmount = (hour)=> hour < 12 ? percent(hour, 7.5, 5.5) : percent(hour, 18, 20);
+const nightAmount = (hour)=> hour < 12 ? percent(hour, 7.5, 5.5) : percent(hour, 18, 20);
 
 // 0 with every lamp off, 1 with them all lit, a little ahead of the dark
 const lampAmount = (hour)=> hour < 12 ? percent(hour, 8, 6.5) : percent(hour, 17, 18.7);
@@ -66,7 +63,11 @@ const isRaining = ()=> run.day % 4 === 3;
 // called once a frame, before anything reads the mood
 export function updateMood(hour)
 {
-    mood = {hour, sky: skyColors(hour), night: nightAmount(hour), lamps: lampAmount(hour), rain: isRaining()};
+    mood =
+    {
+        hour, sky: skyColors(hour), night: nightAmount(hour), lamps: lampAmount(hour), rain: isRaining(),
+        outdoorColors: new Map,     // filled in by outdoor
+    };
     if (mood.rain)
     {
         const gray = hexColor('#8fa0b4').lerp(hexColor('#232a44'), mood.night);
@@ -86,19 +87,16 @@ export const effectsOn = ()=> !!lightSystem?.enabled;
 // canvas pixels to a CSS pixel, without the effects a sharp screen gets fewer to fill
 export const effectsPixelRatio = (on, deviceRatio)=> Math.min(deviceRatio, on ? 2 : 1);
 
-export const NIGHT_LIGHT = new Color(.34, .38, .62);
-const outdoorColors = new Map;
-
-// they only hold for one frame's mood
-export function clearOutdoorColors() { outdoorColors.clear(); }
+const NIGHT_LIGHT = new Color(.34, .38, .62);
 
 // the color of a thing outdoors, only darkened here when the light system is not doing it
+export const outdoorColor = (color)=> effectsOn() ? color : color.multiply(WHITE.lerp(NIGHT_LIGHT, mood.night));
+
+// the same from a hex color, worked out once a frame
 export function outdoor(hex)
 {
-    if (effectsOn())
-        return hexColor(hex);
-    let color = outdoorColors.get(hex);
+    let color = mood.outdoorColors.get(hex);
     if (!color)
-        outdoorColors.set(hex, color = hexColor(hex).multiply(WHITE.lerp(NIGHT_LIGHT, mood.night)));
+        mood.outdoorColors.set(hex, color = outdoorColor(hexColor(hex)));
     return color;
 }

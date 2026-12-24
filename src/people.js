@@ -14,7 +14,6 @@ import {
     LAST_INITIALS, ROOM_W, TENANT_TYPES, WALK_SPEED,
 } from './constants.js';
 import { currentPolicy, submitReview } from './progress.js';
-import { phoneNotifyReview } from './phoneState.js';
 import { allRooms, floorLabel, floorY, roomColumns } from './building.js';
 import { box, hexColor, isFarView, label } from './draw.js';
 
@@ -150,9 +149,7 @@ export class Person extends EngineObject
         queue.splice(queue.indexOf(this), 1);
         this.state = 'quit';
         this.exitX = this.pos.x < (building.left + building.right) / 2 ? building.left + .6 : building.right - .6;
-        const review = submitReview(this, true);
-        phoneNotifyReview(review);
-        showReview(this, review, true);
+        this.review(true);
     }
 
     // steps out of a cab onto the destination floor
@@ -161,9 +158,12 @@ export class Person extends EngineObject
         this.pos = vec2(x, floorY(this.dest));
         this.state = 'exit';
         this.cab = undefined;
-        const review = submitReview(this, false);
-        phoneNotifyReview(review);
-        showReview(this, review, false);
+        this.review(false);
+    }
+
+    review(quit)
+    {
+        showReview(this, submitReview(this, quit), quit);
     }
 
     leaveTower()
@@ -292,9 +292,10 @@ function showReview(person, review, quit)
     {
         new FloatText(`$${pay}`, head, stars >= 4 ? '#9bf07a' : stars >= 2.5 ? '#fff2b0' : '#ffb08a');
         if (stars >= 4.5)
+        {
             person.vip ? sfx.vipTip.play(undefined, .6) : sfx.tip.play(undefined, .35);
-        if (stars >= 4.5)
             particleEffect('sparkle', person.pos.add(vec2(0, 1)), {scale: .7, emitTime: .25});
+        }
         if (person.vip && stars >= 4)
             particleEffect('confetti', person.pos.add(vec2(0, 1)), {scale: .6});
     }
