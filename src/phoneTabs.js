@@ -13,8 +13,8 @@ import {
     uiButton, uiCard, uiHeading, uiParagraph, uiRound, uiSegments, uiStars, uiText, uiWrap,
 } from './phoneUi.js';
 import {
-    buyUpgrade, computeStats, currentPolicy, upgradeBlocked, upgradeCost, upgradeNextLevel,
-    upgradeVisible,
+    buyUpgrade, computeStats, currentPolicy, pendingCount, upgradeBlocked, upgradeCost,
+    upgradeNextLevel, upgradeVisible,
 } from './progress.js';
 import { RADIUS, UI } from './theme.js';
 
@@ -112,7 +112,7 @@ export function drawShop(ctx, y, W, top, bottom)
                     buyUpgrade(up);
 
                 // under the price: levels owned, or when the builders come
-                const waiting = run.pending.filter(id=> id === up.id).length;
+                const waiting = pendingCount(up.id);
                 if (up.repeat && gameState !== 'night' && (waiting || !blocked))
                     uiText(ctx, waiting ? `${waiting} tonight` : 'built tonight', buttonX + buttonW / 2, rowY + 45, 11, waiting ? UI.good : UI.faint, 'center');
                 else if (!up.repeat && up.levels.length > 1)

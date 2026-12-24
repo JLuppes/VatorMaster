@@ -13,8 +13,7 @@ import {
     setSoundVolume, setTimeScale, smoothStep, TileInfo, timeDelta, timeReal,
 } from 'littlejsengine';
 import {
-    building, cabs, clearCabs, clearCrowd, crowd, gameSpeed, gameState, run, setGameState, setIcons,
-    setSfx, sfx,
+    building, cabs, crowd, destroyAll, gameSpeed, gameState, run, setGameState, setIcons, setSfx, sfx,
 } from './state.js';
 import { CLOSING_GRACE, DAY_END_HOUR, SCENARIOS } from './constants.js';
 import { createAtmosphere, rooftopSteam, updateAtmosphere } from './atmosphere.js';
@@ -30,6 +29,8 @@ import { drawPhone } from './phone.js';
 import { phone, phoneInput } from './phoneState.js';
 import { applyScenario, makeDayReport, newRun, resetDayStats, submitReview } from './progress.js';
 import { clearSavedRun, getSavedRun, restoreRun, saveRun } from './savedRun.js';
+import { effectsPixelRatio } from './sky.js';
+import { UI_FONT } from './theme.js';
 import { towerInput } from './towerInput.js';
 import { SoundGenerator } from './lib/gameFx.js';
 import {
@@ -69,8 +70,6 @@ export function continueRun(saved = getSavedRun())
 function beginPlay()
 {
     hint.boarded = hint.shopOpened = false;
-    phone.tab = 'feed';
-    phone.unread = 0;
     resetView();
     startDay();
     setPlaying(true);
@@ -78,10 +77,8 @@ function beginPlay()
 
 function clearTower()
 {
-    for (const object of [...crowd, ...cabs])
-        object.destroy();
-    clearCrowd();
-    clearCabs();
+    destroyAll(crowd);
+    destroyAll(cabs);
 }
 
 function startDay()
@@ -102,13 +99,10 @@ const scenarioIsStandard = ()=> run.scenario === SCENARIOS[0];
 export function finishDay()
 {
     // anyone stranded at closing time is not happy about it
-    for (const person of [...crowd])
-    {
+    for (const person of crowd)
         if (person.state !== 'exit' && person.state !== 'quit')
             submitReview(person, true);
-        person.destroy();
-    }
-    clearCrowd();
+    destroyAll(crowd);
     for (const shaft of building.shafts)
         shaft.queues = shaft.queues.map(()=> []);
 
@@ -164,9 +158,9 @@ export function backToAttract()
 
 export function gameInit()
 {
-    setCanvasPixelRatio(Math.min(devicePixelRatio, 2));
+    setCanvasPixelRatio(effectsPixelRatio(true, devicePixelRatio));
     setDebugKey('Backquote');   // Esc is the pause menu, the debug overlay moves out of its way
-    setFontDefault('"Trebuchet MS", Verdana, sans-serif');
+    setFontDefault(UI_FONT);
     setIcons(makeIcons());
     createSounds();
     initSave();

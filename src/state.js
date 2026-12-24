@@ -23,9 +23,13 @@ export function setGameState(value)   { gameState = value; }
 export function setSpeedValue(value)  { gameSpeed = value; }
 export function setSfx(value)         { sfx = value; }
 
-// these two are emptied in place, taking the objects out of the engine is up to the caller
-export function clearCrowd() { crowd.length = 0; }
-export function clearCabs()  { cabs.length = 0; }
+// take every object in the crowd or cabs list out of the engine, and empty the list in place
+export function destroyAll(list)
+{
+    for (const object of list)
+        object.destroy();
+    list.length = 0;
+}
 
-// how many levels of an upgrade are owned, here so constants.js depends on nothing but state
+// how many levels of an upgrade are owned, here because cabs.js needs it, and progress.js imports cabs.js
 export const upgradeLevel = (id)=> run.levels[id] || 0;

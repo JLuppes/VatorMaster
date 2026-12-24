@@ -5,7 +5,6 @@
 */
 
 import { min } from 'littlejsengine';
-import { upgradeLevel } from './state.js';
 
 ///////////////////////////////////////////////////////////////////////////////
 // World geometry, in world units (a person is about 1.2 tall)
@@ -197,7 +196,7 @@ export const GROWTH_PLAN =
 // Upgrades
 //
 // Levels are bought in order. stats in progress.js turns levels into numbers.
-// needs() hides an upgrade until it makes sense.
+// needs hides an upgrade until the one it names is owned.
 
 export const UPGRADE_CATS =
 [
@@ -249,11 +248,11 @@ export const UPGRADES =
         {name:'Hallway Mirrors',   cost: 110,  desc:'People complain less when they can look at themselves. Patience +20%.'},
         {name:'Waiting Benches',   cost: 380,  desc:'Patience +45% in all.'},
     ]},
-    {id:'lanterns', cat:'floor', needs: ()=> upgradeLevel('signs') >= 1, levels:
+    {id:'lanterns', cat:'floor', needs: 'signs', levels:
     [
         {name:'Direction Lanterns', cost: 260, desc:'People only board a cab already going their way, so no one rides the wrong way.'},
     ]},
-    {id:'display', cat:'floor', needs: ()=> upgradeLevel('signs') >= 1, levels:
+    {id:'display', cat:'floor', needs: 'signs', levels:
     [
         {name:'Wait Displays',     cost: 520,  desc:'A wait time on every floor. Waits feel another 15% shorter.'},
     ]},
@@ -261,15 +260,15 @@ export const UPGRADES =
     [
         {name:'Cab Buttons',       cost: 340,  desc:'Riders press their own floor, and each cab sorts its stops into one sweep.'},
     ]},
-    {id:'dispatch', cat:'auto', needs: ()=> upgradeLevel('buttons') >= 1, levels:
+    {id:'dispatch', cat:'auto', needs: 'buttons', levels:
     [
         {name:'Auto Dispatch',     cost: 1000, desc:'Cabs can answer hall calls themselves. Switch each one to AUTO in the CONTROL tab.'},
     ]},
-    {id:'group', cat:'auto', needs: ()=> upgradeLevel('dispatch') >= 1, levels:
+    {id:'group', cat:'auto', needs: 'dispatch', levels:
     [
         {name:'Group Control',     cost: 1700, desc:'Auto cabs in a shaft share calls, so two never chase the same person.'},
     ]},
-    {id:'tuning', cat:'auto', needs: ()=> upgradeLevel('dispatch') >= 1, levels:
+    {id:'tuning', cat:'auto', needs: 'dispatch', levels:
     [
         {name:'Algorithm Tuning',  cost: 650,  desc:'Set call priority, parking, door hold and per-cab zones in the CONTROL tab.'},
     ]},

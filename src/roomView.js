@@ -253,6 +253,8 @@ const ROOM_FURNITURE =
 };
 
 ///////////////////////////////////////////////////////////////////////////////
+// The lobby
+
 function drawLobbyRoom(room, x, y, night)
 {
     // marble walls with brass lines, the grandest room in the tower

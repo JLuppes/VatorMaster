@@ -10,7 +10,7 @@ import {
     mod, particleEffect, randInt, time, timeDelta, timeReal, vec2,
 } from 'littlejsengine';
 import {
-    building, cabs, clearCabs, icons, run, selectedCab, setSelectedCab, sfx, stats, upgradeLevel,
+    building, cabs, destroyAll, icons, run, selectedCab, setSelectedCab, sfx, stats, upgradeLevel,
 } from './state.js';
 import { CAB_COLORS, CAB_H, CAB_LETTERS, CAB_W, FLOOR_H, MAX_LANES } from './constants.js';
 import {
@@ -53,6 +53,10 @@ class Cab extends EngineObject
     get atFloor()  { return abs(this.pos.y - floorY(this.floorNow)) < .03; }
     get queueHere() { return this.shaft.queues[this.floorNow]; }
     get hasRoom()  { return this.riders.length + this.boarding < stats.capacity; }
+    get isSelected() { return cabs[selectedCab] === this; }
+
+    // how far it would travel before it could stop
+    get brakeDistance() { return this.speedY * this.speedY / (2 * stats.accel); }
 
     ///////////////////////////////////////////////////////////////////////////
     // Choosing where to go
@@ -92,8 +96,8 @@ class Cab extends EngineObject
         if (!stats.buttons)
             return this.stops[0];
 
-        // how far it would travel before it could stop, anything closer is behind it
-        const y = this.pos.y, brake = this.speedY * this.speedY / (2 * stats.accel);
+        // anything closer than it can brake for is behind it
+        const y = this.pos.y, brake = this.brakeDistance;
         const nearest = (dir)=>
         {
             let best, bestDistance = Infinity;
@@ -154,7 +158,7 @@ class Cab extends EngineObject
                 for (let floor = this.floorNow + dir; floor !== next && floor >= 0 && floor < building.floors; floor += dir)
                 {
                     const distance = (floorY(floor) - this.pos.y) * dir;
-                    if (distance > this.speedY * this.speedY / (2 * stats.accel) + .3 && this.callAllowed(floor) &&
+                    if (distance > this.brakeDistance + .3 && this.callAllowed(floor) &&
                         this.shaft.queues[floor].some(p=> Math.sign(p.dest - floor) === dir))
                         this.addCall(floor);
                 }
@@ -420,7 +424,7 @@ class Cab extends EngineObject
 
         // light spills into the shaft, and the selected cab gets a white edge
         drawTile(vec2(x, y + CAB_H / 2), vec2(4.4, 4.8).scale(isFarView() ? 1.6 : 1), icons.glow, new Color(1, .86, .58, .2 + .2 * this.doorOpen));
-        if (cabs[selectedCab] === this)
+        if (this.isSelected)
             box(x - CAB_W / 2 - .12, y - .1, CAB_W + .24, CAB_H + .24, new Color(1, 1, 1, .8 + .2 * Math.sin(timeReal * 4)));
 
         // shell with a roof beam and a sill, and a warm lit interior
@@ -482,8 +486,7 @@ class Cab extends EngineObject
         if (next !== undefined)
         {
             const fromY = this.pos.y + CAB_H / 2, toY = floorY(next) + badgeHeight;
-            const selected = cabs[selectedCab] === this;
-            drawRect(vec2(x, (fromY + toY) / 2), vec2(selected ? .16 : .09, abs(toY - fromY)), this.cabColor.scale(1, selected ? .85 : .4));
+            drawRect(vec2(x, (fromY + toY) / 2), vec2(this.isSelected ? .16 : .09, abs(toY - fromY)), this.cabColor.scale(1, this.isSelected ? .85 : .4));
         }
 
         const wants = new Map;
@@ -532,9 +535,7 @@ class Cab extends EngineObject
 export function rebuildCabs()
 {
     run.cabConfigs = run.cabConfigs || [];
-    for (const cab of cabs)
-        cab.destroy();
-    clearCabs();
+    destroyAll(cabs);
     for (const shaft of building.shafts)
     {
         shaft.cabs = [];

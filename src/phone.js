@@ -113,6 +113,8 @@ function affordableCount()
     return UPGRADES.filter(up=> upgradeVisible(up) && !upgradeBlocked(up) && run.money >= upgradeCost(up)).length;
 }
 
+const TAB_CONTENT = {feed: drawFeed, shop: drawShop, control: drawControl, report: drawReport};
+
 function drawTabContent(ctx, top, bottom, W)
 {
     ctx.save();
@@ -123,19 +125,10 @@ function drawTabContent(ctx, top, bottom, W)
 
     const tab = phone.tab;
     const maxScroll = max(0, (phone.contentHeight[tab] || 0) - (bottom - top));
-    phone.scroll[tab] = clamp(phone.scroll[tab] || 0, 0, maxScroll);
+    phone.scroll[tab] = clamp(phone.scroll[tab], 0, maxScroll);
     const y = top + 10 - phone.scroll[tab];
 
-    let height = 0;
-    if (tab === 'feed')
-        height = drawFeed(ctx, y, W, top, bottom);
-    else if (tab === 'shop')
-        height = drawShop(ctx, y, W, top, bottom);
-    else if (tab === 'control')
-        height = drawControl(ctx, y, W);
-    else if (tab === 'report')
-        height = drawReport(ctx, y, W);
-    phone.contentHeight[tab] = height + 16;
+    phone.contentHeight[tab] = TAB_CONTENT[tab](ctx, y, W, top, bottom) + 16;
 
     ctx.restore();
     phone.clip = undefined;

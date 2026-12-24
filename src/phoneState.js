@@ -18,6 +18,7 @@ export const phone =
     contentHeight: {},
     x: 0, y: 0, s: 1, h: 700,    // on screen rect, s is screen pixels per phone unit
     click: undefined,            // screen position of a click waiting to be handled
+    clip: undefined,             // {y, h} of the tab's content while it is drawn, clicks outside it miss
     unread: 0,
     flash: 0,
 };
@@ -47,7 +48,7 @@ export function phoneInput()
     if (mouseWheel && mouseOverPhone())
     {
         const tab = phone.tab;
-        phone.scroll[tab] = max(0, (phone.scroll[tab] || 0) + mouseWheel * 46);
+        phone.scroll[tab] = max(0, phone.scroll[tab] + mouseWheel * 46);
     }
     phone.flash = max(0, phone.flash - timeDelta * 2);
 }

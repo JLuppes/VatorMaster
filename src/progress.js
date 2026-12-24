@@ -120,23 +120,24 @@ export function upgradeCost(up)
     return level.cost;
 }
 
+// how many of a repeat upgrade are waiting for tonight
+export const pendingCount = (id)=> run.pending.filter(pending=> pending === id).length;
+
 // can this be bought at all right now, ignoring the price? a reason string if it cannot
 export function upgradeBlocked(up)
 {
     if (up.id === 'addCab')
     {
-        const pendingCabs = run.pending.filter(id=> id === 'addCab').length;
         const free = building.shafts.reduce((sum, s)=> sum + MAX_LANES - s.cabCount, 0);
-        const pendingShafts = run.pending.filter(id=> id === 'addShaft').length;
-        if (pendingCabs >= free + pendingShafts * (MAX_LANES - 1))
+        if (pendingCount('addCab') >= free + pendingCount('addShaft') * (MAX_LANES - 1))
             return 'All lanes full';
     }
-    if (up.id === 'addShaft' && building.shafts.length + run.pending.filter(id=> id === 'addShaft').length >= MAX_SHAFTS)
+    if (up.id === 'addShaft' && building.shafts.length + pendingCount('addShaft') >= MAX_SHAFTS)
         return 'Tower is full';
     return '';
 }
 
-export const upgradeVisible = (up)=> (!up.needs || up.needs()) && !!upgradeNextLevel(up);
+export const upgradeVisible = (up)=> (!up.needs || upgradeLevel(up.needs) >= 1) && !!upgradeNextLevel(up);
 
 export function buyUpgrade(up)
 {
