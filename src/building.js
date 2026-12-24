@@ -6,13 +6,13 @@
 
 import {
     abs, cameraPos, Color, drawRect, drawRectGradient, drawText, drawTile, getCameraSize,
-    hsl, isOverlapping, lerp, max, mod, percent, PI, rand, randInt, RandomGenerator, randPick,
-    randWeighted, time, vec2, WHITE,
+    hsl, isOverlapping, max, PI, rand, randInt, RandomGenerator, randPick, randWeighted, time, vec2,
 } from 'littlejsengine';
 import { building, icons, run, setBuilding, stats } from './state.js';
 import {
     FLOOR_H, GROWTH_PLAN, LANE_W, MAX_FLOORS, ROOM_W, START_TENANTS, TENANT_TYPES,
 } from './constants.js';
+import { nightAmount, skyColors } from './atmosphere.js';
 import { currentHour } from './game.js';
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -32,6 +32,15 @@ export function box(x, y, w, h, color)
 {
     drawRect(vec2(x + w / 2, y + h / 2), vec2(w, h), color);
 }
+
+// the same, shaded from its top to its bottom
+export function shadedBox(x, y, w, h, top, bottom)
+{
+    drawRectGradient(vec2(x + w / 2, y + h / 2), vec2(w, h), top, bottom);
+}
+
+const DAYLIGHT = new Color(1, 1, .92, .16), NO_DAYLIGHT = new Color(1, 1, .92, 0);
+const SHADE = new Color(.06, .05, .12, .3), NO_SHADE = new Color(.06, .05, .12, 0);
 
 ///////////////////////////////////////////////////////////////////////////////
 // Creating the building, it always starts small and a level grows it from there
@@ -275,132 +284,6 @@ export function overnightChanges()
 }
 
 ///////////////////////////////////////////////////////////////////////////////
-// Hour of the day to sky colors
-
-export const SKY_KEYS =
-[
-    {h: 0,    top: '#0b1030', low: '#1a2147'},
-    {h: 5.5,  top: '#101a42', low: '#2d2f5e'},
-    {h: 7,    top: '#4a79b8', low: '#f7b98b'},
-    {h: 9,    top: '#4f9fe0', low: '#bfe6f7'},
-    {h: 16,   top: '#4f9fe0', low: '#c6e8f5'},
-    {h: 18.5, top: '#5c5fa8', low: '#f6a26b'},
-    {h: 20,   top: '#1c2158', low: '#5b3a6e'},
-    {h: 24,   top: '#0b1030', low: '#1a2147'},
-];
-
-export function skyColors(hour)
-{
-    let i = 0;
-    while (i < SKY_KEYS.length - 2 && hour >= SKY_KEYS[i + 1].h)
-        ++i;
-    const a = SKY_KEYS[i], b = SKY_KEYS[i + 1];
-    const t = percent(hour, a.h, b.h);
-    return {
-        top: hexColor(a.top).lerp(hexColor(b.top), t),
-        low: hexColor(a.low).lerp(hexColor(b.low), t),
-    };
-}
-
-// 0 in full daylight, 1 at full night
-export const nightAmount = (hour)=> hour < 12 ? percent(hour, 7.5, 5.5) : percent(hour, 18, 20);
-
-///////////////////////////////////////////////////////////////////////////////
-// Backdrop: sky, sun, skyline, street
-
-export function drawBackdrop(hour)
-{
-    const view = getCameraSize().scale(1.15);
-    const sky = skyColors(hour);
-    drawRectGradient(cameraPos, view, sky.top, sky.low);
-
-    const night = nightAmount(hour);
-
-    // stars, at fixed seeded spots
-    if (night > 0)
-    {
-        const random = new RandomGenerator(77);
-        for (let i = 0; i < 70; ++i)
-        {
-            const p = vec2(random.float(-70, 70), random.float(8, 100));
-            const twinkle = .5 + .5 * Math.sin(time * 2 + i);
-            drawRect(p, vec2(.14), new Color(1, 1, 1, night * (.3 + .6 * twinkle)));
-        }
-    }
-
-    // the sun crosses, the moon comes after
-    const sunT = percent(hour, 5.5, 20);
-    if (sunT > 0 && sunT < 1)
-    {
-        const sunPos = vec2(lerp(-42, 42, sunT), 6 + 46 * Math.sin(sunT * PI));
-        drawTile(sunPos, vec2(12), icons.glow, new Color(1, .9, .6, .5));
-        drawTile(sunPos, vec2(3.2), icons.circle, new Color(1, .95, .72));
-    }
-    if (night > 0)
-    {
-        const moonPos = vec2(30, 44);
-        drawTile(moonPos, vec2(2.6), icons.circle, new Color(.95, .95, 1, night));
-    }
-
-    // clouds drift
-    const random = new RandomGenerator(5);
-    for (let i = 0; i < 9; ++i)
-    {
-        const speed = random.float(.15, .5);
-        const x = mod(random.float(0, 160) + time * speed, 160) - 80;
-        const y = random.float(12, 75);
-        const s = random.float(2, 4.5);
-        const white = new Color(1, 1, 1, .65 * (1 - night * .75));
-        drawTile(vec2(x, y), vec2(s * 2, s * .7), icons.circle, white);
-        drawTile(vec2(x - s * .5, y + s * .15), vec2(s, s * .7), icons.circle, white);
-        drawTile(vec2(x + s * .4, y + s * .2), vec2(s * 1.1, s * .8), icons.circle, white);
-    }
-
-    // a distant skyline that sits behind the tower, parallaxed a little
-    const skylineTint = sky.low.lerp(hexColor('#2c3550'), .62);
-    const skylineRandom = new RandomGenerator(31);
-    const lit = new Color(1, .86, .5, .18 + night * .6);
-    const parallax = cameraPos.x * .35;
-    for (let x = -110; x < 110;)
-    {
-        const w = skylineRandom.float(3.5, 7), h = skylineRandom.float(4, 17);
-        box(x + parallax, 0, w, h, skylineTint);
-        for (let wy = 1.4; wy < h - .5; wy += 1.8)
-            for (let wx = .7; wx < w - .5; wx += 1.3)
-                if (skylineRandom.bool(.45))
-                    box(x + wx + parallax, wy, .45, .7, lit);
-        x += w + skylineRandom.float(.2, 1.6);
-    }
-
-    // sidewalk and street, with little cars
-    box(-200, -1.1, 400, 1.1, hexColor('#7f8691'));
-    box(-200, -5, 400, 3.9, hexColor('#3a3f49'));
-    for (let x = -120; x < 120; x += 5)
-        box(x, -3.1, 2.2, .14, hexColor('#d9d4b4'));
-    const carRandom = new RandomGenerator(9);
-    for (let i = 0; i < 7; ++i)
-    {
-        const dir = i % 2 ? 1 : -1;
-        const x = mod(carRandom.float(0, 240) + dir * time * carRandom.float(3, 6), 240) - 120;
-        const y = dir > 0 ? -2.4 : -4;
-        const body = hsl(carRandom.float(), .55, .55);
-        box(x - 1.2, y, 2.4, .55, body);
-        box(x - .7, y + .5, 1.4, .4, body.lerp(WHITE, .35));
-    }
-
-    // street trees
-    const treeRandom = new RandomGenerator(12);
-    for (let x = -100; x < 100; x += 9)
-    {
-        if (x > building.left - 4 && x < building.right + 3)
-            continue;
-        box(x, 0, .3, 1.6, hexColor('#5b4636'));
-        const size = treeRandom.float(2.2, 3.2);
-        drawTile(vec2(x + .15, 2.2), vec2(size), icons.circle, hexColor('#4e8a55'));
-    }
-}
-
-///////////////////////////////////////////////////////////////////////////////
 // The tower itself
 
 export function drawTower(hour)
@@ -411,9 +294,18 @@ export function drawTower(hour)
     const wallColor = hexColor('#39404f');
 
     // roof: parapet, machine rooms and an antenna
-    box(left - .4, top, right - left + .8, .45, hexColor('#2b303c'));
+    shadedBox(left - .4, top, right - left + .8, .45, hexColor('#4a5264'), hexColor('#2b303c'));
     for (const shaft of building.shafts)
-        box(shaft.x - shaft.w / 2 - .1, top + .45, shaft.w + .2, 1.5, hexColor('#4d5566'));
+    {
+        shadedBox(shaft.x - shaft.w / 2 - .1, top + .45, shaft.w + .2, 1.5, hexColor('#6a7488'), hexColor('#454c5c'));
+        box(shaft.x - shaft.w / 2 - .25, top + 1.95, shaft.w + .5, .16, hexColor('#2b303c'));
+    }
+    for (let x = right - 3; x > left + 3; x -= 14)
+    {
+        shadedBox(x, top + .45, 1.5, .8, hexColor('#8d96a6'), hexColor('#636c7c'));
+        box(x + .15, top + .62, 1.2, .08, hexColor('#4d5566'));
+        box(x + .15, top + .82, 1.2, .08, hexColor('#4d5566'));
+    }
     box(left + 1.2, top + .45, .14, 4, hexColor('#2b303c'));
     if (Math.sin(time * 3) > 0)
         drawTile(vec2(left + 1.27, top + 4.5), vec2(.5), icons.glow, hexColor('#ff5b4a'));
@@ -460,6 +352,8 @@ export function drawShaft(shaft, top, night)
 {
     const left = shaft.x - shaft.w / 2;
     box(left, 0, shaft.w, top, hexColor('#1e2330'));
+    for (const side of [0, shaft.w - .5])
+        drawRectGradient(vec2(left + side + .25, top / 2), vec2(top, .5), SHADE, NO_SHADE, side ? PI / 2 : -PI / 2);
 
     // rails, one pair a lane
     for (let lane = 0; lane < shaft.cabCount; ++lane)
@@ -535,19 +429,22 @@ export function drawRoom(room, x, y, night)
     const tenant = TENANT_TYPES[room.type];
     const wall = hexColor(tenant.wall);
     const dim = night * .22;
-    box(x, y, ROOM_W, h, dim ? wall.lerp(hexColor('#ffca7a'), dim) : wall);
-    box(x, y, ROOM_W, .5, wall.scale(.78, 1)); // skirting
+    const paint = dim ? wall.lerp(hexColor('#ffca7a'), dim) : wall;
+    shadedBox(x, y, ROOM_W, h, paint.scale(.9, 1), paint.lerp(hexColor('#fff'), .14));
+    shadedBox(x, y, ROOM_W, .5, wall.scale(.82, 1), wall.scale(.66, 1)); // skirting
 
     const random = new RandomGenerator(room.seed);
-    const sky = skyColors(currentHour()).low;
-    const windowColor = sky.lerp(hexColor('#ffffff'), .25);
+    const sky = skyColors(currentHour());
+    const windowColor = sky.low.lerp(hexColor('#ffffff'), .25);
 
     // back windows show the sky, except for the few room types with busy walls
     if (room.type !== 'lawFirm')
         for (let wx = .7; wx < ROOM_W - 1; wx += 2.15)
         {
             box(x + wx - .06, y + 1.24, 1.42, 1.32, hexColor('#f2efe6'));
-            box(x + wx, y + 1.3, 1.3, 1.2, windowColor);
+            shadedBox(x + wx, y + 1.3, 1.3, 1.2, sky.top.lerp(hexColor('#ffffff'), .3), windowColor);
+            box(x + wx + .61, y + 1.3, .07, 1.2, hexColor('#f2efe6'));
+            shadedBox(x + wx - .06, y + .14, 1.42, 1.1, DAYLIGHT, NO_DAYLIGHT); // daylight on the floor
         }
 
     if (room.type === 'apartment')
@@ -641,12 +538,22 @@ export function drawRoom(room, x, y, night)
         box(x + 4.8, y + .56, .3, .3, hexColor('#a64d79'));
     }
 
+    roomShade(x, y);
+
     // a sign with the tenant's name
     drawText(room.name, vec2(x + ROOM_W / 2, y + 2.66), .3, hexColor('#1b1e28'));
 
     // their recent reviews as a glowing lamp over the sign, if they are upset
     if (room.reviews >= 3 && room.starSum / room.reviews < 2.5)
         drawText('!', vec2(x + ROOM_W - .4, y + 2.5), .8, hexColor('#e0402f'), .08, hexColor('#fff'));
+}
+
+// soft shade under the ceiling and in the corners, so a room reads as a box and not a card
+function roomShade(x, y)
+{
+    shadedBox(x, y + FLOOR_H - .75, ROOM_W, .6, SHADE, NO_SHADE);
+    drawRectGradient(vec2(x + .2, y + FLOOR_H / 2), vec2(FLOOR_H - .2, .4), NO_SHADE, SHADE, PI / 2 * -1);
+    drawRectGradient(vec2(x + ROOM_W - .2, y + FLOOR_H / 2), vec2(FLOOR_H - .2, .4), NO_SHADE, SHADE, PI / 2);
 }
 
 export function drawLobbyRoom(room, x, y, night)
@@ -681,5 +588,6 @@ export function drawLobbyRoom(room, x, y, night)
         box(deskX, y + .12, 1.7, .8, hexColor('#8a5b38'));
         box(deskX, y + .88, 1.7, .1, hexColor('#efe7d3'));
     }
+    roomShade(x, y);
     drawText('LOBBY', vec2(x + ROOM_W / 2, y + 2.66), .32, hexColor('#5b4b33'));
 }

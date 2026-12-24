@@ -173,6 +173,10 @@ export class Person extends EngineObject
         const color = (c)=> alpha < 1 ? c.scale(1, alpha) : c;
         const outfit = color(this.outfit);
 
+        // a shadow at the feet, and a bob in the step
+        drawTile(vec2(x, y + .03), vec2(.62, .16), icons.circle, new Color(.06, .05, .12, .28 * alpha));
+        y += this.walking ? abs(Math.cos(this.walkPhase)) * .05 : 0;
+
         // legs
         box(x - .14 + swing, y, .12, .42, color(this.vip ? hexColor('#1a1a22') : hexColor('#2f3340')));
         box(x + .02 - swing, y, .12, .42, color(this.vip ? hexColor('#1a1a22') : hexColor('#2f3340')));

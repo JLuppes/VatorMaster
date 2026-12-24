@@ -7,7 +7,7 @@
 
 import {
     abs, clamp, Color, drawRect, drawText, drawTile, EngineObject, lerp, max, min, mod,
-    randInt, time, timeDelta, timeReal, vec2,
+    particleEffect, randInt, time, timeDelta, timeReal, vec2,
 } from 'littlejsengine';
 import {
     building, cabs, icons, run, selectedCab, setCabs, setSelectedCab, sfx, stats, upgradeLevel,
@@ -15,7 +15,7 @@ import {
 import { CAB_COLORS, CAB_H, CAB_LETTERS, CAB_W, FLOOR_H, MAX_LANES } from './constants.js';
 import {
     addRoomColumn, addShaftColumn, box, floorY, hexColor, laneX, layoutBuilding, pickTenantType,
-    setTenant,
+    setTenant, shadedBox,
 } from './building.js';
 import { markFirstBoarding } from './game.js';
 
@@ -335,6 +335,11 @@ export class Cab extends EngineObject
         for (const rider of this.riders)
             ++rider.jolts;
         this.bounce = stats.jolt * .9;
+
+        // cheap brakes throw sparks off the rails
+        if (stats.jolt > .1)
+            for (const side of [-1, 1])
+                particleEffect('sparks', vec2(this.pos.x + side * CAB_W / 2, this.pos.y + .2), {scale: .3, emitTime: .12});
         sfx.ding.play(this.pos, .35);
         this.openDoors();
     }
@@ -421,8 +426,9 @@ export class Cab extends EngineObject
             box(x - CAB_W / 2 - .1, y - .08, CAB_W + .2, CAB_H + .2, new Color(1, 1, 1, .55 + .3 * Math.sin(timeReal * 5)));
 
         // shell and warm lit interior
-        box(x - CAB_W / 2, y + .02, CAB_W, CAB_H, this.cabColor);
-        box(x - CAB_W / 2 + .1, y + .1, CAB_W - .2, CAB_H - .3, hexColor('#fbeccb'));
+        shadedBox(x - CAB_W / 2, y + .02, CAB_W, CAB_H, this.cabColor.lerp(hexColor('#fff'), .3), this.cabColor.scale(.82, 1));
+        shadedBox(x - CAB_W / 2 + .1, y + .1, CAB_W - .2, CAB_H - .3, hexColor('#fff6df'), hexColor('#eccf9b'));
+        box(x - .35, y + CAB_H - .27, .7, .07, hexColor('#ffffff'));
         box(x - CAB_W / 2 + .1, y + .1, CAB_W - .2, .08, hexColor('#8c6a45'));
 
         // riders stand in a row and squeeze up as it fills

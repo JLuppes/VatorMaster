@@ -268,6 +268,8 @@ export function submitReview(person, quit, silent)
         new FloatText(`$${pay}`, head, stars >= 4 ? '#9bf07a' : stars >= 2.5 ? '#fff2b0' : '#ffb08a');
         if (stars >= 4.5)
             person.vip ? sfx.vipTip.play(undefined, .6) : sfx.tip.play(undefined, .35);
+        if (stars >= 4.5)
+            particleEffect('sparkle', person.pos.add(vec2(0, 1)), {scale: .7, emitTime: .25});
         if (person.vip && stars >= 4)
             particleEffect('confetti', person.pos.add(vec2(0, 1)), {scale: .6});
     }

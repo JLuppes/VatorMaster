@@ -8,7 +8,7 @@
 */
 
 import {
-    abs, cameraFit, cameraPos, cameraScale, clamp, Color, engineObjectsDestroy,
+    abs, cameraFit, cameraPos, cameraScale, clamp, Color,
     keyDirection, keyWasPressed, lerp, mainCanvasSize, mainContext, min, mouseIsDown, mousePos,
     mousePosScreen, mouseWasPressed, mouseWheel, paused, percent, setCameraPos, setCameraScale,
     setCanvasPixelRatio, setDebugKey, setFontDefault, setSoundVolume, setTimeScale, timeDelta,
@@ -24,8 +24,9 @@ import {
 } from './constants.js';
 import { applyScenario, makeDayReport, newRun, resetDayStats, submitReview } from './progress.js';
 import {
-    box, createBuilding, drawBackdrop, drawTower, floorLabel, floorY, overnightChanges,
+    box, createBuilding, floorLabel, floorY, overnightChanges,
 } from './building.js';
+import { createAtmosphere, rooftopSteam, setEffects, updateAtmosphere } from './atmosphere.js';
 import { spawnPeople } from './people.js';
 import { clearSavedRun, getSavedRun, restoreRun, saveRun } from './savedRun.js';
 import { applyPendingConstruction, rebuildCabs } from './cabs.js';
@@ -130,7 +131,8 @@ function beginPlay()
 
 export function clearTower()
 {
-    engineObjectsDestroy();
+    for (const object of [...crowd, ...cabs])
+        object.destroy();
     setCrowd([]);
     setCabs([]);
 }
@@ -241,8 +243,9 @@ export function gameInit()
     setIcons(initDefaultAtlas());
     createSounds();
     initSave();
-    createMenus();
     backToAttract();
+    createAtmosphere();
+    createMenus();
     showMenu('title');
 }
 
@@ -347,7 +350,11 @@ function createMenus()
                'The game saves at the start of each day. If you leave, you continue from that morning.',
     });
     createOptionsMenu({
-        extraItems: [{type:'button', label:'FULLSCREEN', onClick: toggleFullscreen}],
+        extraItems:
+        [
+            {type:'toggle', label:'LIGHTING EFFECTS', value: true, persist:'effects', onChange: setEffects},
+            {type:'button', label:'FULLSCREEN', onClick: toggleFullscreen},
+        ],
         showResetBest: true,
         resetBestLabel: 'RESET LONGEST TENURE',
     });
@@ -396,6 +403,7 @@ export function gameUpdate()
 export function gameUpdatePost()
 {
     updateCamera();
+    rooftopSteam();
     if (gameState === 'night')
         nightClock += 1 / 60;
     if (paused || !isPlaying())
@@ -488,11 +496,12 @@ export function updateCamera()
 ///////////////////////////////////////////////////////////////////////////////
 export function gameRender()
 {
-    const hour = currentHour();
-    drawBackdrop(hour);
-    drawTower(hour);
+    updateAtmosphere(); // the world itself is drawn by its layers, see atmosphere.js
+}
 
-    // the row under the mouse
+// the row under the mouse
+export function drawTargetHighlight()
+{
     if (gameState === 'day' && !paused)
     {
         const target = mouseTarget();
