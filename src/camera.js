@@ -9,7 +9,7 @@ import {
 } from 'littlejsengine';
 import { building, gameState } from './state.js';
 import { floorY } from './building.js';
-import { mouseOverPhone, onPhone, phone, phoneScreenWidth } from './phoneState.js';
+import { isLowScreen, mouseOverPhone, onPhone, phone, phoneScreenWidth } from './phoneState.js';
 import { gesture, touchMode } from './pointer.js';
 import { HUD_H } from './theme.js';
 
@@ -106,7 +106,7 @@ export function updateCamera()
     // pixels kept clear for the clock over the tower, or for the title menu beside it
     const title = gameState === 'title';
     const hudSpace = title ? 10 : HUD_H * phone.s + 18;
-    const menuSpace = title ? min(mainCanvasSize.x * .42, 520) : 0;
+    const menuSpace = title ? min(mainCanvasSize.x * (isLowScreen() ? .5 : .42), 520) : 0;
     const top = floorY(building.floors) + 3.5, bottom = -5.4;
     const center = vec2((building.left + building.right) / 2, (top + bottom) / 2);
     const size = vec2(building.right - building.left + 5, top - bottom);

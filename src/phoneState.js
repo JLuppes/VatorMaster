@@ -25,11 +25,14 @@ export const phone =
     flash: 0,
 };
 
+// a phone on its side, which has no height to spare
+export const isLowScreen = ()=> touchMode && mainCanvasSize.y < 520;
+
 export function phoneLayout()
 {
     const {x: width, y: height} = mainCanvasSize;
-    if (touchMode && height < 520)
-        phone.s = min(clamp(height / 360, .9, 1.15), width * .42 / PHONE_W); // a phone on its side has no height to spare
+    if (isLowScreen())
+        phone.s = min(clamp(height / 360, .9, 1.15), width * .42 / PHONE_W);
     else
         phone.s = min(clamp(height / 700, .62, 1.5), width * .36 / PHONE_W);
     phone.h = (mainCanvasSize.y - 16) / phone.s;

@@ -169,7 +169,7 @@ export function drawControl(ctx, y, W)
     }
     if (!stats.dispatch)
     {
-        rowY += uiParagraph(ctx, 'Manual mode: click a shaft to queue a stop for that cab. Buy Cab Buttons, then Auto Dispatch, to hand this over to the machines.', 20, rowY + 6, W - 40, 11.5, UI.faint) + 6;
+        rowY += uiParagraph(ctx, `Manual mode: ${touchMode ? 'tap' : 'click'} a shaft to queue a stop for that cab. Buy Cab Buttons, then Auto Dispatch, to hand this over to the machines.`, 20, rowY + 6, W - 40, 11.5, UI.faint) + 6;
     }
 
     if (stats.tuning)

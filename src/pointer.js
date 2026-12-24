@@ -136,6 +136,7 @@ export function initPointer()
 {
     // a laptop's main pointer is its mouse or trackpad, even with a touch screen
     handheld = touchMode = isTouchDevice && matchMedia('(pointer: coarse)').matches;
+    document.documentElement.classList.toggle('handheld', handheld); // for the menus' CSS in index.html
 
     // seen on the way down, as the menus keep their events to themselves, and before the engine reads a click
     const early = {capture: true, passive: true};

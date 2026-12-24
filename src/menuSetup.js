@@ -7,7 +7,7 @@ import { toggleFullscreen } from 'littlejsengine';
 import { SCENARIOS, START_TENANTS } from './constants.js';
 import { setEffects } from './atmosphere.js';
 import { levelPicture } from './levelCards.js';
-import { isPhone } from './pointer.js';
+import { handheld, isPhone } from './pointer.js';
 import { getSavedRun } from './savedRun.js';
 import {
     clearSubmenuStack, createHelpMenu, createMenu, createOptionsMenu, createPauseMenu,
@@ -42,13 +42,22 @@ function refreshContinue()
     saved && button.setLabel(`CONTINUE DAY ${saved.day}`);
 }
 
-export function createMenus({startRun, continueRun, backToAttract})
+// a phone is played on its side: ask for that, and hold it there while the page is full screen
+function keepPhoneSideways()
 {
-    installAutoPause();
-    isPhone() && setOrientationLock('landscape', {
+    setOrientationLock('landscape', {
         title: 'Turn your phone sideways',
         text:  'The tower and the UpRate app need the width.',
     });
+    document.addEventListener('fullscreenchange', ()=>
+        document.fullscreenElement && screen.orientation?.lock?.('landscape').catch(()=> {})); // not every browser can
+}
+
+export function createMenus({startRun, continueRun, backToAttract})
+{
+    const canFullscreen = !handheld || document.fullscreenEnabled; // an iPhone cannot
+    installAutoPause();
+    isPhone() && keepPhoneSideways();
 
     createTitleMenu({
         title:      'VATOR MASTER',
@@ -95,17 +104,21 @@ export function createMenus({startRun, continueRun, backToAttract})
         icon.append(levelPicture(SCENARIOS[i], i)));
     createHelpMenu({
         title: 'HOW TO PLAY',
-        text:  'MOVE THE CABS\nClick a shaft at a floor to queue a stop. Click it again to cancel. Click a room to send the selected cab.\n\n' +
+        text:  (handheld ?
+               'MOVE THE CABS\nTap a shaft at a floor to queue a stop. Tap it again to cancel. Tap a room to send the selected cab. To select a cab, send it somewhere or tap its letter in the Control tab.\n\n' :
+               'MOVE THE CABS\nClick a shaft at a floor to queue a stop. Click it again to cancel. Click a room to send the selected cab.\n\n') +
                'READ THE SHAFT\nGold figures are riders who want that floor. Numbered badges are queued stops, in order.\n\n' +
                'GET PAID\nFast trips earn stars, and stars earn money. Anyone who waits too long takes the stairs and leaves one star. Three warnings from the board and you are fired. Good days clear a warning.\n\n' +
-               'KEYS\n1 to 9 send a cab to the floor under the mouse. Tab picks the next cab. Space pauses. Wheel zooms, arrows, WASD or right-drag pan.\n\n' +
+               (handheld ?
+               'TOUCH\nHold a finger on a person, a cab or a room to see who it is. Pinch to zoom, then drag to look around. Drag a list to scroll it. The button at the top left pauses.\n\n' :
+               'KEYS\n1 to 9 send a cab to the floor under the mouse. Tab picks the next cab. Space pauses. Wheel zooms, arrows, WASD or right-drag pan.\n\n') +
                'The game saves each morning.',
     });
     createOptionsMenu({
         extraItems:
         [
             {type:'toggle', label:'LIGHTING EFFECTS', value: true, persist:'effects', onChange: setEffects},
-            {type:'button', label:'FULLSCREEN', onClick: toggleFullscreen},
+            ...canFullscreen ? [{type:'button', label:'FULLSCREEN', onClick: toggleFullscreen}] : [],
         ],
         showResetBest: true,
         resetBestLabel: 'RESET LONGEST TENURE',

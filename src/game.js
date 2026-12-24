@@ -27,7 +27,9 @@ import { createMenus } from './menuSetup.js';
 import { Person, spawnPeople } from './people.js';
 import { drawPhone } from './phone.js';
 import { phone, phoneInput } from './phoneState.js';
-import { clearFrame, dropGesture, gesture, initPointer, secondsNow, touchMode, trackHold } from './pointer.js';
+import {
+    clearFrame, dropGesture, gesture, handheld, initPointer, secondsNow, touchMode, trackHold,
+} from './pointer.js';
 import { applyScenario, makeDayReport, newRun, resetDayStats, submitReview } from './progress.js';
 import { clearSavedRun, getSavedRun, restoreRun, saveRun } from './savedRun.js';
 import { effectsPixelRatio } from './sky.js';
@@ -35,7 +37,7 @@ import { UI_FONT } from './theme.js';
 import { towerInput } from './towerInput.js';
 import { SoundGenerator } from './lib/gameFx.js';
 import {
-    bindPauseKey, getSaveData, isPlaying, quitToTitle, resetBestScore, saveDataInit, setPlaying,
+    bindPauseKey, getSaveData, isMenuVisible, isPlaying, quitToTitle, resetBestScore, saveDataInit, setPlaying,
     showGameOverDialog, showMenu, submitBestScore,
 } from './lib/menus.js';
 import { DEFAULT_ICON_NAMES, drawToTexture, initDefaultAtlas } from './lib/textureGenerator.js';
@@ -171,6 +173,14 @@ export function gameInit()
     createAtmosphere();
     createMenus({startRun, continueRun, backToAttract});
     showMenu('title');
+    handheld && document.addEventListener('visibilitychange', pauseWhenHidden);
+}
+
+// a phone that was locked or switched to another app comes back to the pause menu, not to a day already running
+function pauseWhenHidden()
+{
+    if (document.hidden && gameState === 'day' && isPlaying() && !isMenuVisible())
+        showMenu('pause');
 }
 
 // the usual shapes, with one that is not used here repainted as a fade from solid at the top to clear

@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { constants, drawPhoneTexts, game, LJS, phone, quietRandom, state } from './helpers.mjs';
+import { addRider, constants, drawPhoneTexts, game, LJS, phone, quietRandom, state } from './helpers.mjs';
 import { addFloors } from '../src/building.js';
 import { cameraInput, resetView, updateCamera } from '../src/camera.js';
+import { currentHint } from '../src/hint.js';
 import { phoneInput, phoneLayout } from '../src/phoneState.js';
 import { clearFrame, dropGesture, gesture, newGesture, setTouchMode, trackHold, trackTouch } from '../src/pointer.js';
 import { towerInput } from '../src/towerInput.js';
@@ -214,4 +215,14 @@ test('a tap on a cab\'s letter picks the cab that a tap on a room sends', () =>
     const room = LJS.worldToScreen(vec2(state.building.left + 2, 4 * constants.FLOOR_H + 1));
     play(['start', 1, room], ['end', 1.1]);
     assert.deepEqual(state.cabs.map((cab) => cab.stops), [[], [4]]);
+});
+
+test('the coaching says tap to a finger and click to a mouse', () =>
+{
+    startTouch();
+    addRider(2, 0);
+    LJS.engineStep(300);
+    assert.match(currentHint(), /Tap inside the shaft/);
+    setTouchMode(false);
+    assert.match(currentHint(), /Click inside the shaft/);
 });

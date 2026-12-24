@@ -94,7 +94,7 @@ export function drawHud()
         const cx = width / 2, cy = height / 2;
         uiRound(ctx, cx - 105, cy - 36, 210, 72, RADIUS.card, UI.overlay);
         uiText(ctx, 'Paused', cx, cy - 9, 24, UI.gold, 'center', 'bold');
-        uiText(ctx, 'Space to resume', cx, cy + 17, 13, UI.soft, 'center');
+        uiText(ctx, touchMode ? 'Tap 1x to resume' : 'Space to resume', cx, cy + 17, 13, UI.soft, 'center');
     }
     ctx.restore();
 }
