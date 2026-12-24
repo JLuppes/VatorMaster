@@ -11,8 +11,8 @@ import {
     abs, cameraFit, cameraPos, cameraScale, clamp, Color, engineObjectsDestroy,
     keyDirection, keyWasPressed, lerp, mainCanvasSize, mainContext, min, mouseIsDown, mousePos,
     mousePosScreen, mouseWasPressed, mouseWheel, paused, percent, setCameraPos, setCameraScale,
-    setCanvasPixelRatio, setDebugKey, setFontDefault, setSoundVolume, setTimeScale, timeDelta,
-    toggleFullscreen, vec2,
+    setCanvasPixelRatio, setDebugKey, setFontDefault, setSoundVolume, setTimeScale, TileInfo,
+    timeDelta, toggleFullscreen, vec2,
 } from 'littlejsengine';
 import {
     building, cabs, crowd, gameSpeed, gameState, run, selectedCab, setCabs, setCrowd,
@@ -24,8 +24,10 @@ import {
 } from './constants.js';
 import { applyScenario, makeDayReport, newRun, resetDayStats, submitReview } from './progress.js';
 import {
-    box, createBuilding, drawBackdrop, drawTower, floorLabel, floorY, overnightChanges,
+    box, createBuilding, drawFloorNumber, drawTower, floorLabel, floorY, hexColor,
+    overnightChanges,
 } from './building.js';
+import { drawBackdrop } from './backdrop.js';
 import { spawnPeople } from './people.js';
 import { clearSavedRun, getSavedRun, restoreRun, saveRun } from './savedRun.js';
 import { applyPendingConstruction, rebuildCabs } from './cabs.js';
@@ -40,7 +42,7 @@ import {
     showConfirmDialog, showGameOverDialog, showMenu, submitBestScore,
 } from './lib/menus.js';
 import { SoundGenerator } from './lib/gameFx.js';
-import { initDefaultAtlas } from './lib/textureGenerator.js';
+import { DEFAULT_ICON_NAMES, drawToTexture, initDefaultAtlas } from './lib/textureGenerator.js';
 
 export let dayClock = 0;         // seconds into this day
 export let closingClock = 0;     // seconds since closing time
@@ -238,12 +240,32 @@ export function gameInit()
     setCanvasPixelRatio(Math.min(devicePixelRatio, 2));
     setDebugKey('Backquote');   // Esc is the pause menu, the debug overlay moves out of its way
     setFontDefault('"Trebuchet MS", Verdana, sans-serif');
-    setIcons(initDefaultAtlas());
+    setIcons(makeIcons());
     createSounds();
     initSave();
     createMenus();
     backToAttract();
     showMenu('title');
+}
+
+// the usual shapes, with one that is not used here repainted as a fade from solid at the top to clear
+function makeIcons()
+{
+    const all = initDefaultAtlas();
+    const fade = drawToTexture(DEFAULT_ICON_NAMES.indexOf('pentagon'), (ctx)=>
+    {
+        const gradient = ctx.createLinearGradient(0, 50, 0, 450);
+        gradient.addColorStop(0, '#ffff');
+        gradient.addColorStop(1, '#fff0');
+        ctx.fillStyle = gradient;
+        ctx.fillRect(0, 0, 500, 500);
+    });
+    // Painting a tile also uploads the atlas again. That matters: initDefaultAtlas leaves it with straight
+    // alpha, which this engine version blends as premultiplied, and every soft edge gets a bright rim.
+
+    // only the middle of the tile is used, so nothing of its empty edges shows
+    all.fade = new TileInfo(fade.pos.add(fade.size.scale(.1)), fade.size.scale(.8), fade.textureInfo);
+    return all;
 }
 
 export function createSounds()
@@ -499,10 +521,11 @@ export function gameRender()
         if (target.floor !== undefined)
         {
             const y = floorY(target.floor);
-            box(building.left, y, building.right - building.left, FLOOR_H - .14, new Color(1, 1, 1, .07));
+            box(building.left, y, building.right - building.left, FLOOR_H - .24, new Color(1, 1, 1, .1));
             const cab = target.cab || cabs[selectedCab];
             const x = cab.pos.x;
-            box(x - LANE_W / 2, y, LANE_W, FLOOR_H - .14, cab.cabColor.scale(1, .28));
+            box(x - LANE_W / 2, y, LANE_W, FLOOR_H - .24, cab.cabColor.scale(1, .3));
+            drawFloorNumber(target.floor, hexColor('#ffc64a'));
         }
     }
 }

@@ -1,19 +1,18 @@
 /*
     Vator Master - the tower
     Layout (columns of rooms and shafts), tenants, overnight growth and drawing the
-    cutaway view. Columns run left to right and each room column holds a room per floor.
+    cutaway view. backdrop.js draws the city around it. Columns run left to right and each room column holds a room per floor.
 */
 
 import {
-    abs, cameraPos, Color, drawRect, drawRectGradient, drawText, drawTile, getCameraSize,
-    hsl, isOverlapping, lerp, max, mod, percent, PI, rand, randInt, RandomGenerator, randPick,
-    randWeighted, time, vec2, WHITE,
+    abs, cameraPos, cameraScale, Color, drawRect, drawText, drawTile, getCameraSize, hsl, isOverlapping, max, percent, PI, rand, randInt, RandomGenerator, randPick,
+    randWeighted, time, vec2,
 } from 'littlejsengine';
 import { building, icons, run, setBuilding, stats } from './state.js';
 import {
-    FLOOR_H, GROWTH_PLAN, LANE_W, MAX_FLOORS, ROOM_W, START_TENANTS, TENANT_TYPES,
+    CAB_W, FLOOR_H, GROWTH_PLAN, LANE_W, MAX_FLOORS, ROOM_W, START_TENANTS, TENANT_TYPES,
 } from './constants.js';
-import { currentHour } from './game.js';
+import { nightAmount, outdoor, skyColors } from './backdrop.js';
 
 ///////////////////////////////////////////////////////////////////////////////
 // Small color helpers, colors are made once and kept
@@ -31,6 +30,13 @@ export function hexColor(hex)
 export function box(x, y, w, h, color)
 {
     drawRect(vec2(x + w / 2, y + h / 2), vec2(w, h), color);
+}
+
+// a color that fades out downward, or upward when flipped, from its left edge and bottom like box
+// it is a sprite because the engine's gradients leave the sprite batch, which is slow in every room
+export function shade(x, y, w, h, color, flip)
+{
+    drawTile(vec2(x + w / 2, y + h / 2), vec2(w, h), icons.fade, color, flip ? PI : 0);
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -275,180 +281,107 @@ export function overnightChanges()
 }
 
 ///////////////////////////////////////////////////////////////////////////////
-// Hour of the day to sky colors
-
-export const SKY_KEYS =
-[
-    {h: 0,    top: '#0b1030', low: '#1a2147'},
-    {h: 5.5,  top: '#101a42', low: '#2d2f5e'},
-    {h: 7,    top: '#4a79b8', low: '#f7b98b'},
-    {h: 9,    top: '#4f9fe0', low: '#bfe6f7'},
-    {h: 16,   top: '#4f9fe0', low: '#c6e8f5'},
-    {h: 18.5, top: '#5c5fa8', low: '#f6a26b'},
-    {h: 20,   top: '#1c2158', low: '#5b3a6e'},
-    {h: 24,   top: '#0b1030', low: '#1a2147'},
-];
-
-export function skyColors(hour)
-{
-    let i = 0;
-    while (i < SKY_KEYS.length - 2 && hour >= SKY_KEYS[i + 1].h)
-        ++i;
-    const a = SKY_KEYS[i], b = SKY_KEYS[i + 1];
-    const t = percent(hour, a.h, b.h);
-    return {
-        top: hexColor(a.top).lerp(hexColor(b.top), t),
-        low: hexColor(a.low).lerp(hexColor(b.low), t),
-    };
-}
-
-// 0 in full daylight, 1 at full night
-export const nightAmount = (hour)=> hour < 12 ? percent(hour, 7.5, 5.5) : percent(hour, 18, 20);
-
-///////////////////////////////////////////////////////////////////////////////
-// Backdrop: sky, sun, skyline, street
-
-export function drawBackdrop(hour)
-{
-    const view = getCameraSize().scale(1.15);
-    const sky = skyColors(hour);
-    drawRectGradient(cameraPos, view, sky.top, sky.low);
-
-    const night = nightAmount(hour);
-
-    // stars, at fixed seeded spots
-    if (night > 0)
-    {
-        const random = new RandomGenerator(77);
-        for (let i = 0; i < 70; ++i)
-        {
-            const p = vec2(random.float(-70, 70), random.float(8, 100));
-            const twinkle = .5 + .5 * Math.sin(time * 2 + i);
-            drawRect(p, vec2(.14), new Color(1, 1, 1, night * (.3 + .6 * twinkle)));
-        }
-    }
-
-    // the sun crosses, the moon comes after
-    const sunT = percent(hour, 5.5, 20);
-    if (sunT > 0 && sunT < 1)
-    {
-        const sunPos = vec2(lerp(-42, 42, sunT), 6 + 46 * Math.sin(sunT * PI));
-        drawTile(sunPos, vec2(12), icons.glow, new Color(1, .9, .6, .5));
-        drawTile(sunPos, vec2(3.2), icons.circle, new Color(1, .95, .72));
-    }
-    if (night > 0)
-    {
-        const moonPos = vec2(30, 44);
-        drawTile(moonPos, vec2(2.6), icons.circle, new Color(.95, .95, 1, night));
-    }
-
-    // clouds drift
-    const random = new RandomGenerator(5);
-    for (let i = 0; i < 9; ++i)
-    {
-        const speed = random.float(.15, .5);
-        const x = mod(random.float(0, 160) + time * speed, 160) - 80;
-        const y = random.float(12, 75);
-        const s = random.float(2, 4.5);
-        const white = new Color(1, 1, 1, .65 * (1 - night * .75));
-        drawTile(vec2(x, y), vec2(s * 2, s * .7), icons.circle, white);
-        drawTile(vec2(x - s * .5, y + s * .15), vec2(s, s * .7), icons.circle, white);
-        drawTile(vec2(x + s * .4, y + s * .2), vec2(s * 1.1, s * .8), icons.circle, white);
-    }
-
-    // a distant skyline that sits behind the tower, parallaxed a little
-    const skylineTint = sky.low.lerp(hexColor('#2c3550'), .62);
-    const skylineRandom = new RandomGenerator(31);
-    const lit = new Color(1, .86, .5, .18 + night * .6);
-    const parallax = cameraPos.x * .35;
-    for (let x = -110; x < 110;)
-    {
-        const w = skylineRandom.float(3.5, 7), h = skylineRandom.float(4, 17);
-        box(x + parallax, 0, w, h, skylineTint);
-        for (let wy = 1.4; wy < h - .5; wy += 1.8)
-            for (let wx = .7; wx < w - .5; wx += 1.3)
-                if (skylineRandom.bool(.45))
-                    box(x + wx + parallax, wy, .45, .7, lit);
-        x += w + skylineRandom.float(.2, 1.6);
-    }
-
-    // sidewalk and street, with little cars
-    box(-200, -1.1, 400, 1.1, hexColor('#7f8691'));
-    box(-200, -5, 400, 3.9, hexColor('#3a3f49'));
-    for (let x = -120; x < 120; x += 5)
-        box(x, -3.1, 2.2, .14, hexColor('#d9d4b4'));
-    const carRandom = new RandomGenerator(9);
-    for (let i = 0; i < 7; ++i)
-    {
-        const dir = i % 2 ? 1 : -1;
-        const x = mod(carRandom.float(0, 240) + dir * time * carRandom.float(3, 6), 240) - 120;
-        const y = dir > 0 ? -2.4 : -4;
-        const body = hsl(carRandom.float(), .55, .55);
-        box(x - 1.2, y, 2.4, .55, body);
-        box(x - .7, y + .5, 1.4, .4, body.lerp(WHITE, .35));
-    }
-
-    // street trees
-    const treeRandom = new RandomGenerator(12);
-    for (let x = -100; x < 100; x += 9)
-    {
-        if (x > building.left - 4 && x < building.right + 3)
-            continue;
-        box(x, 0, .3, 1.6, hexColor('#5b4636'));
-        const size = treeRandom.float(2.2, 3.2);
-        drawTile(vec2(x + .15, 2.2), vec2(size), icons.circle, hexColor('#4e8a55'));
-    }
-}
-
-///////////////////////////////////////////////////////////////////////////////
 // The tower itself
+
+const SLAB = .24;               // floor thickness, it hangs down from the floor line
+const ROOM_H = FLOOR_H - SLAB;  // what shows of a room between two slabs
+const POCHE = '#252b3a';        // cut walls and slabs, one dark ink like a section drawing
+
+// below this many pixels to a unit the small writing on people and rooms is unreadable,
+// so each queue gets one count instead
+export const FAR_VIEW_SCALE = 14;
+export const isFarView = ()=> cameraScale < FAR_VIEW_SCALE;
+
+// outlined text in the world that never gets smaller on screen than minPixels
+export function label(text, x, y, size, color, minPixels = 0)
+{
+    size = max(size, minPixels / cameraScale);
+    drawText(text, vec2(x, y), size, color, size * .16, hexColor('#141822'), 'center', undefined, 'bold');
+}
 
 export function drawTower(hour)
 {
     const left = building.left, right = building.right;
     const top = floorY(building.floors);
     const night = nightAmount(hour);
-    const wallColor = hexColor('#39404f');
+    const light = {hour, night, ...skyColors(hour)};
+    const poche = hexColor(POCHE);
 
-    // roof: parapet, machine rooms and an antenna
-    box(left - .4, top, right - left + .8, .45, hexColor('#2b303c'));
-    for (const shaft of building.shafts)
-        box(shaft.x - shaft.w / 2 - .1, top + .45, shaft.w + .2, 1.5, hexColor('#4d5566'));
-    box(left + 1.2, top + .45, .14, 4, hexColor('#2b303c'));
-    if (Math.sin(time * 3) > 0)
-        drawTile(vec2(left + 1.27, top + 4.5), vec2(.5), icons.glow, hexColor('#ff5b4a'));
+    drawRoof(left, right, top);
 
     // every floor's rooms
     for (const column of building.columns)
-    {
-        if (column.kind !== 'room')
-            continue;
-        for (let floor = 0; floor < building.floors; ++floor)
-        {
-            const room = column.cells[floor];
-            isOnScreenBox(column.x, floorY(floor), column.w, FLOOR_H) && drawRoom(room, column.x, floorY(floor), night);
-        }
-    }
+        if (column.kind === 'room')
+            for (let floor = 0; floor < building.floors; ++floor)
+                if (isOnScreenBox(column.x, floorY(floor), column.w, FLOOR_H))
+                    drawRoom(column.cells[floor], column.x, floorY(floor), light);
 
-    // shafts
-    for (const shaft of building.shafts)
-        drawShaft(shaft, top, night);
-
-    // floor slabs and end walls
-    for (let floor = 0; floor <= building.floors; ++floor)
-        box(left, floorY(floor) - .14, right - left, .16, wallColor);
-    box(left - .2, 0, .28, top, wallColor);
-    box(right - .08, 0, .28, top, wallColor);
+    // floor slabs stop at the shafts, a soft shadow under each gives the rooms some depth
     for (const column of building.columns)
         if (column.kind === 'room')
         {
-            box(column.x - .05, 0, .1, top, wallColor);
-            box(column.x + column.w - .05, 0, .1, top, wallColor);
+            for (let floor = 0; floor <= building.floors; ++floor)
+            {
+                const y = floorY(floor);
+                if (!isOnScreenBox(column.x, y - 1, column.w, 2))
+                    continue;
+                if (floor)
+                    shade(column.x, y - SLAB - .7, column.w, .7, hexColor('#14142950'));
+                box(column.x, y - SLAB, column.w, SLAB, poche);
+            }
+            box(column.x - .07, 0, .14, top, poche);
+            box(column.x + column.w - .07, 0, .14, top, poche);
         }
 
-    // floor numbers on the left wall
+    for (const shaft of building.shafts)
+        drawShaft(shaft, top);
+
+    // stone outer walls, with a course at every floor
+    for (const x of [left - .5, right])
+    {
+        box(x, 0, .5, top, outdoor('#b9aa92'));
+        box(x < 0 ? left - .1 : right, 0, .1, top, poche);
+        for (let floor = 0; floor <= building.floors; ++floor)
+            box(x - .06, floorY(floor) - SLAB, .62, SLAB, outdoor('#d2c4aa'));
+    }
+
     for (let floor = 0; floor < building.floors; ++floor)
-        drawText(floorLabel(floor), vec2(left - 1, floorY(floor) + 1.3), 1.1, hexColor('#fff'), .12, hexColor('#1c2230'));
+        drawFloorNumber(floor, hexColor('#fff'));
+}
+
+export function drawFloorNumber(floor, color)
+{
+    label(floorLabel(floor), building.left - 1.35, floorY(floor) + 1.35, 1, color, 10);
+}
+
+function drawRoof(left, right, top)
+{
+    // cornice and parapet
+    box(left - .7, top - .05, right - left + 1.4, .3, outdoor('#d2c4aa'));
+    box(left - .5, top + .25, right - left + 1, .35, outdoor('#a39479'));
+
+    // a machine room over each shaft, its wheels turn with the cabs
+    for (const shaft of building.shafts)
+    {
+        const x = shaft.x - shaft.w / 2 - .1, w = shaft.w + .2;
+        box(x, top + .5, w, 1.7, outdoor('#6c7384'));
+        box(x - .15, top + 2.2, w + .3, .2, outdoor('#4a5060'));
+        box(x + .15, top + .62, w - .3, 1.42, hexColor(POCHE));
+        for (const cab of shaft.cabs)
+        {
+            const wheel = vec2(cab.pos.x, top + 1.33);
+            drawTile(wheel, vec2(1.15), icons.ring, hexColor('#c9a86b'));
+            for (let spoke = 0; spoke < 2; ++spoke)
+                drawRect(wheel, vec2(.95, .1), hexColor('#c9a86b'), cab.pos.y / .57 + spoke * PI / 2);
+        }
+    }
+
+    // an antenna with a warning light
+    box(left + 1.2, top + .5, .12, 3.2, outdoor('#4a5060'));
+    box(left + .9, top + 2.4, .72, .08, outdoor('#4a5060'));
+    const blink = max(0, Math.sin(time * 3));
+    drawTile(vec2(left + 1.26, top + 3.8), vec2(.24), icons.circle, hexColor('#c9402f'));
+    drawTile(vec2(left + 1.26, top + 3.8), vec2(1.4), icons.glow, new Color(1, .35, .28, .8 * blink));
 }
 
 export function isOnScreenBox(x, y, w, h)
@@ -456,56 +389,68 @@ export function isOnScreenBox(x, y, w, h)
     return isOverlapping(vec2(x + w / 2, y + h / 2), vec2(w, h), cameraPos, getCameraSize());
 }
 
-export function drawShaft(shaft, top, night)
+export function drawShaft(shaft, top)
 {
-    const left = shaft.x - shaft.w / 2;
-    box(left, 0, shaft.w, top, hexColor('#1e2330'));
+    const left = shaft.x - shaft.w / 2, far = isFarView();
+    box(left, 0, shaft.w, top, hexColor('#1a1f2d'));
 
-    // rails, one pair a lane
+    // rails, one pair a lane, and a lighter strip down the middle of each
     for (let lane = 0; lane < shaft.cabCount; ++lane)
     {
         const x = laneX(shaft, lane);
-        box(x - LANE_W / 2 + .06, 0, .05, top, hexColor('#3b4254'));
-        box(x + LANE_W / 2 - .11, 0, .05, top, hexColor('#3b4254'));
+        box(x - CAB_W / 2, 0, CAB_W, top, hexColor('#20263680'));
+        box(x - LANE_W / 2 + .06, 0, .06, top, hexColor('#424b62'));
+        box(x + LANE_W / 2 - .12, 0, .06, top, hexColor('#424b62'));
     }
 
     // the hall fixtures on the walls at each floor
     for (let floor = 0; floor < building.floors; ++floor)
     {
         const y = floorY(floor);
+        if (!isOnScreenBox(left - 3, y, shaft.w + 6, FLOOR_H))
+            continue;
         const queue = shaft.queues[floor];
         const waiting = queue.length;
 
-        // the door frames around the opening
-        box(left - .16, y, .16, 2.7, hexColor('#8a92a3'));
-        box(left + shaft.w, y, .16, 2.7, hexColor('#8a92a3'));
+        // a sill across the shaft, and the door frames around the opening
+        box(left, y - .1, shaft.w, .1, hexColor('#343c51'));
+        box(left - .16, y, .16, 2.7, hexColor('#a9906a'));
+        box(left + shaft.w, y, .16, 2.7, hexColor('#a9906a'));
+
+        if (far)
+        {
+            waiting && drawQueueCount(queue, left - 1.5, y);
+            continue;
+        }
 
         // hall lanterns light up once bought, a call arrow once signs are bought
         if (stats.arrows && waiting)
         {
             const anyUp = queue.some(p=> p.dest > floor), anyDown = queue.some(p=> p.dest < floor);
-            const lampY = y + 2.38;
-            const on = hexColor('#ffd166'), off = new Color(1, 1, 1, .12);
-            drawTile(vec2(left - .55, lampY + .16), vec2(.36), icons.arrow, anyUp ? on : off, -PI / 2 + PI);
-            drawTile(vec2(left - .55, lampY - .2), vec2(.36), icons.arrow, anyDown ? on : off, PI / 2 + PI);
+            const lampY = y + 2.3;
+            const on = hexColor('#ffd166'), off = new Color(1, 1, 1, .14);
+            box(left - .82, lampY - .44, .54, .84, hexColor('#1e2330'));
+            drawTile(vec2(left - .55, lampY + .18), vec2(.36), icons.arrow, anyUp ? on : off);
+            drawTile(vec2(left - .55, lampY - .2), vec2(.36), icons.arrow, anyDown ? on : off, PI);
         }
 
         // the wait time board
         if (stats.display)
         {
-            box(shaft.x - .75, y + 2.55, 1.5, .38, hexColor('#0d1118'));
+            box(shaft.x - .75, y + 2.5, 1.5, .44, hexColor('#0d1118'));
             if (waiting)
             {
                 const longest = Math.round(queue.reduce((m, p)=> max(m, p.waited), 0));
-                drawText(`${longest}s`, vec2(shaft.x, y + 2.73), .34, hexColor('#ff8f6b'));
+                drawText(`${longest}s`, vec2(shaft.x, y + 2.71), .42, hexColor('#ff9f7b'));
             }
         }
 
         // mirrors and benches
         if (floor && stats.mirrors)
         {
-            box(left - 1.35, y + 1, .55, 1.2, hexColor('#8a92a3'));
-            drawRectGradient(vec2(left - 1.075, y + 1.6), vec2(.42, 1.06), hexColor('#eaf7ff'), hexColor('#a3c6d9'));
+            box(left - 1.62, y + .95, .6, 1.3, hexColor('#a9906a'));
+            box(left - 1.55, y + 1.02, .46, 1.16, hexColor('#93b4c6'));
+            shade(left - 1.55, y + 1.02, .46, 1.16, hexColor('#e2eff3'));
         }
         if (floor && stats.benches)
         {
@@ -516,39 +461,64 @@ export function drawShaft(shaft, top, night)
     }
 }
 
+// how many are waiting, from calm white to red as the most impatient runs out
+function drawQueueCount(queue, x, y)
+{
+    const worst = queue.reduce((most, p)=> max(most, p.waited / p.patience), 0);
+    const color = worst > .75 ? '#ff7d66' : worst > .45 ? '#ffd166' : '#ffffff';
+    label('' + queue.length, x, y + 2.05, 1, hexColor(color), 11);
+}
+
+// rooms nobody sleeps in go dark after closing, each in its own time
+function roomDarkness(room, hour)
+{
+    const seed = room.seed % 97 / 97;
+    if (hour < 19 || room.type === 'penthouse' || room.type === 'apartment' && seed < .7 || seed > .88)
+        return 0;
+    return percent(hour, 19.1 + seed, 19.25 + seed);
+}
+
 // the room's own furniture, drawn with simple rects, seeded so each stays the same
-export function drawRoom(room, x, y, night)
+export function drawRoom(room, x, y, light)
 {
     if (!room.floor)
-        return drawLobbyRoom(room, x, y, night);
+        return drawLobbyRoom(room, x, y, light.night);
 
-    const h = FLOOR_H - .14;
+    const h = ROOM_H;
     if (!room.type)
     {
         // vacant
-        box(x, y, ROOM_W, h, hexColor('#6b6f78'));
-        box(x + 2, y + 1.1, 3, 1, hexColor('#e9e4cf'));
-        drawText('FOR LEASE', vec2(x + 3.5, y + 1.6), .42, hexColor('#aa3a2a'));
+        box(x, y, ROOM_W, h, hexColor('#5d616b'));
+        box(x, y, ROOM_W, .14, hexColor('#4a4d56'));
+        box(x + 1.9, y + 1, 3.2, 1.1, hexColor('#efe8d6'));
+        drawText('FOR LEASE', vec2(x + 3.5, y + 1.55), .46, hexColor('#aa3a2a'));
         return;
     }
 
+    // walls are muted a little so that people, cabs and lamps are the brightest things
+    const night = light.night, darkness = roomDarkness(room, light.hour);
     const tenant = TENANT_TYPES[room.type];
-    const wall = hexColor(tenant.wall);
-    const dim = night * .22;
-    box(x, y, ROOM_W, h, dim ? wall.lerp(hexColor('#ffca7a'), dim) : wall);
-    box(x, y, ROOM_W, .5, wall.scale(.78, 1)); // skirting
+    const wall = hexColor(tenant.wall).lerp(hexColor('#8a7f86'), .2).lerp(hexColor('#ffbe6b'), night * .24);
+    box(x, y, ROOM_W, h, wall);
+    shade(x, y, ROOM_W, h, hexColor('#1a183038'), true);
+    box(x, y, ROOM_W, .42, wall.scale(.7, 1)); // skirting
+    box(x, y, ROOM_W, .14, wall.scale(.5, 1)); // floor
 
     const random = new RandomGenerator(room.seed);
-    const sky = skyColors(currentHour()).low;
-    const windowColor = sky.lerp(hexColor('#ffffff'), .25);
 
     // back windows show the sky, except for the few room types with busy walls
     if (room.type !== 'lawFirm')
+    {
+        const frame = wall.lerp(hexColor('#fffaf0'), .55);
+        const paneTop = light.top.lerp(wall, .22), paneLow = light.low.lerp(wall, .22);
         for (let wx = .7; wx < ROOM_W - 1; wx += 2.15)
         {
-            box(x + wx - .06, y + 1.24, 1.42, 1.32, hexColor('#f2efe6'));
-            box(x + wx, y + 1.3, 1.3, 1.2, windowColor);
+            box(x + wx - .07, y + 1.1, 1.44, 1.3, frame);
+            box(x + wx, y + 1.17, 1.3, 1.16, paneLow);
+            shade(x + wx, y + 1.17, 1.3, 1.16, paneTop);
+            box(x + wx + .62, y + 1.17, .06, 1.16, frame);
         }
+    }
 
     if (room.type === 'apartment')
     {
@@ -586,7 +556,8 @@ export function drawRoom(room, x, y, night)
             box(tx + .04, y + .14, .12, .54, hexColor('#5c3b23'));
         }
         for (let s = 0; s < 7; ++s)
-            box(x + s, y + 2.45, .5, .4, hexColor(s % 2 ? '#f4f1ea' : '#c84e35'));
+            box(x + s, y + 2.42, .5, .34, hexColor(s % 2 ? '#f4f1ea' : '#c84e35')),
+            box(x + s + .5, y + 2.42, .5, .34, hexColor(s % 2 ? '#c84e35' : '#f4f1ea'));
     }
     else if (room.type === 'gym')
     {
@@ -619,19 +590,20 @@ export function drawRoom(room, x, y, night)
     else if (room.type === 'lawFirm')
     {
         // bookshelves and a big desk
+        const books = isFarView() ? 11 : 22, bookW = 6.38 / books;
         for (let s = 0; s < 3; ++s)
         {
-            const sy = y + .75 + s * .62;
+            const sy = y + .72 + s * .6;
             box(x + .3, sy, ROOM_W - .6, .07, hexColor('#4d3524'));
-            for (let b = 0; b < 22; ++b)
-                box(x + .4 + b * .29, sy + .07, .24, random.float(.28, .46), hsl(random.float(0, .15), .5, random.float(.25, .45)));
+            for (let b = 0; b < books; ++b)
+                box(x + .4 + b * bookW, sy + .07, bookW - .05, random.float(.28, .44), hsl(random.float(0, .15), .42, random.float(.24, .42)));
         }
         box(x + 2.2, y + .14, 2.6, .6, hexColor('#3f2a1c'));
     }
     else if (room.type === 'penthouse')
     {
         // a chandelier, art and a grand piano
-        box(x + 3.44, y + 2.35, .12, .44, hexColor('#e3c878'));
+        box(x + 3.44, y + 2.35, .12, .41, hexColor('#e3c878'));
         for (let c = -2; c <= 2; ++c)
             drawTile(vec2(x + 3.5 + c * .3, y + 2.3 - abs(c) * -.06), vec2(.17), icons.circle, hexColor('#ffe9a8'));
         drawTile(vec2(x + 3.5, y + 2.3), vec2(2.4), icons.glow, new Color(1, .9, .6, .25));
@@ -641,19 +613,32 @@ export function drawRoom(room, x, y, night)
         box(x + 4.8, y + .56, .3, .3, hexColor('#a64d79'));
     }
 
-    // a sign with the tenant's name
-    drawText(room.name, vec2(x + ROOM_W / 2, y + 2.66), .3, hexColor('#1b1e28'));
+    if (darkness)
+        box(x, y, ROOM_W, h, new Color(.07, .09, .2, .72 * darkness));
 
-    // their recent reviews as a glowing lamp over the sign, if they are upset
+    // the tenant's name once there are enough pixels for it, hovering shows it at any size
+    if (cameraScale > 23)
+    {
+        if (room.type === 'cafe')
+            box(x + 2.3, y + 2.4, 2.4, .36, hexColor('#f4f1ea')); // clear of the awning
+        drawText(room.name, vec2(x + ROOM_W / 2, y + 2.57), .4, hexColor(room.type === 'penthouse' || room.type === 'lawFirm' || darkness ? '#f0e6d0' : '#2b2733'));
+    }
+
+    // a mark over a room whose people are upset
     if (room.reviews >= 3 && room.starSum / room.reviews < 2.5)
-        drawText('!', vec2(x + ROOM_W - .4, y + 2.5), .8, hexColor('#e0402f'), .08, hexColor('#fff'));
+        label('!', x + ROOM_W - .45, y + 2.2, .9, hexColor('#ff6a55'), 11);
 }
 
 export function drawLobbyRoom(room, x, y, night)
 {
-    const h = FLOOR_H - .14;
-    box(x, y, ROOM_W, h, hexColor('#d7c6a3').lerp(hexColor('#ffca7a'), night * .2));
-    box(x, y, ROOM_W, .25, hexColor('#7c6a52'));
+    // marble walls with brass lines, the grandest room in the tower
+    const wall = hexColor('#cdbd9e').lerp(hexColor('#ffca7a'), night * .25);
+    box(x, y, ROOM_W, ROOM_H, wall);
+    shade(x, y, ROOM_W, ROOM_H, hexColor('#1a183038'), true);
+    box(x, y + 2.3, ROOM_W, .06, hexColor('#a9824a'));
+    for (let i = 1; i < 5; ++i)
+        box(x + i * 1.4 - .03, y + .25, .05, 2.05, wall.scale(.84, 1));
+    box(x, y, ROOM_W, .25, hexColor('#6b5a45'));
 
     // checked marble floor
     for (let i = 0; i < 14; ++i)
@@ -666,20 +651,26 @@ export function drawLobbyRoom(room, x, y, night)
         // glass entrance at the outer wall
         const isLeft = column === building.columns[0];
         const doorX = isLeft ? x + .1 : x + ROOM_W - 1.7;
-        box(doorX, y + .1, 1.6, 2.4, hexColor('#a7d6ea'));
-        box(doorX + .75, y + .1, .1, 2.4, hexColor('#5a6679'));
-        box(doorX, y + 2.44, 1.6, .16, hexColor('#5a6679'));
+        box(doorX, y + .1, 1.6, 2.4, hexColor('#93bccb').lerp(hexColor('#6b5170'), night * .8));
+        shade(doorX, y + .1, 1.6, 2.4, hexColor('#cfe6ea').lerp(hexColor('#39406b'), night * .8));
+        box(doorX + .75, y + .1, .1, 2.4, hexColor('#6f5a3c'));
+        box(doorX, y + 2.44, 1.6, .16, hexColor('#6f5a3c'));
     }
 
     // a plant and a reception desk
     const plantX = x + (outer && column === building.columns[0] ? 2.5 : 1);
     box(plantX, y + .12, .5, .5, hexColor('#a85f36'));
-    drawTile(vec2(plantX + .25, y + 1.1), vec2(1, 1.1), icons.circle, hexColor('#4e8a55'));
+    drawTile(vec2(plantX + .25, y + 1.05), vec2(1, 1.05), icons.circle, hexColor('#3d7350'));
+    drawTile(vec2(plantX + .38, y + 1.22), vec2(.6), icons.circle, hexColor('#5a9a60'));
     if (outer)
     {
         const deskX = x + (column === building.columns[0] ? 4.2 : 2.6);
         box(deskX, y + .12, 1.7, .8, hexColor('#8a5b38'));
         box(deskX, y + .88, 1.7, .1, hexColor('#efe7d3'));
     }
-    drawText('LOBBY', vec2(x + ROOM_W / 2, y + 2.66), .32, hexColor('#5b4b33'));
+
+    // a hanging lamp
+    box(x + ROOM_W / 2 - .03, y + 2.3, .06, .46, hexColor('#a9824a'));
+    drawTile(vec2(x + ROOM_W / 2, y + 2.2), vec2(3.4, 2.4), icons.glow, new Color(1, .88, .6, .2 + night * .3));
+    drawTile(vec2(x + ROOM_W / 2, y + 2.2), vec2(.42), icons.circle, hexColor('#fff0c4'));
 }

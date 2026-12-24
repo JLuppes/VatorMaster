@@ -14,7 +14,9 @@ import {
     LAST_INITIALS, ROOM_W, TENANT_TYPES, WALK_SPEED,
 } from './constants.js';
 import { currentPolicy, submitReview } from './progress.js';
-import { allRooms, box, floorLabel, floorY, hexColor, roomColumns } from './building.js';
+import {
+    allRooms, box, floorLabel, floorY, hexColor, isFarView, label, roomColumns,
+} from './building.js';
 
 export const SKIN_TONES = ['#f2cfb3', '#e0ac85', '#c68a5e', '#8d5a3a', '#5f3c26'];
 
@@ -169,25 +171,33 @@ export class Person extends EngineObject
     // the figure itself, feet at x, y
     drawFigure(x, y, alpha = 1)
     {
-        const swing = this.walking ? Math.sin(this.walkPhase) * .09 : 0;
+        const swing = this.walking ? Math.sin(this.walkPhase) * .1 : 0;
+        const bob = this.walking ? abs(Math.cos(this.walkPhase)) * .04 : 0;
         const color = (c)=> alpha < 1 ? c.scale(1, alpha) : c;
-        const outfit = color(this.outfit);
+        const outfit = color(this.outfit), legs = color(hexColor(this.vip ? '#14141b' : '#2b2f3d'));
+
+        // a dark edge and a shadow at the feet lift people off the furniture behind them
+        const edge = new Color(.06, .07, .13, .5 * alpha);
+        drawTile(vec2(x, y + .02), vec2(.7, .14), icons.circle, edge);
+        y += bob;
+        drawTile(vec2(x, y + .66), vec2(.52, .74), icons.roundSquare, edge);
+        drawTile(vec2(x, y + 1.13), vec2(.48), icons.circle, edge);
 
         // legs
-        box(x - .14 + swing, y, .12, .42, color(this.vip ? hexColor('#1a1a22') : hexColor('#2f3340')));
-        box(x + .02 - swing, y, .12, .42, color(this.vip ? hexColor('#1a1a22') : hexColor('#2f3340')));
+        box(x - .15 + swing, y - bob, .13, .44, legs);
+        box(x + .02 - swing, y - bob, .13, .44, legs);
 
-        // body, and arms in step
-        box(x - .19, y + .4, .38, .52, outfit);
+        // body, and the near arm in step
+        drawTile(vec2(x, y + .66), vec2(.42, .62), icons.roundSquare, outfit);
         if (this.vip)
-            box(x - .04, y + .56, .08, .34, color(hexColor('#ffd166'))); // gold tie
-        box(x + this.facing * .14 - .05, y + .46 - swing * .3, .1, .4, outfit.scale(.82, 1));
+            box(x - .04, y + .52, .08, .38, color(hexColor('#ffd166'))); // gold tie
+        box(x + this.facing * .13 - .05, y + .46 - swing * .3, .1, .38, outfit.scale(.76, 1));
 
         // head and hair
-        drawTile(vec2(x, y + 1.1), vec2(.36), icons.circle, color(this.skin));
-        drawTile(vec2(x - this.facing * .02, y + 1.2), vec2(.36, .2), icons.circle, color(this.hair));
+        drawTile(vec2(x, y + 1.12), vec2(.38), icons.circle, color(this.skin));
+        drawTile(vec2(x - this.facing * .03, y + 1.23), vec2(.38, .22), icons.circle, color(this.hair));
         if (this.state === 'quit')
-            drawTile(vec2(x, y + 1.1), vec2(.38), icons.circle, new Color(.9, .1, .05, .55 * alpha));
+            drawTile(vec2(x, y + 1.12), vec2(.4), icons.circle, new Color(.9, .1, .05, .55 * alpha));
     }
 
     render()
@@ -204,18 +214,23 @@ export class Person extends EngineObject
         const worn = this.waited / this.patience;
         if (worn > .25)
         {
-            box(x - .24, y + 1.38, .48, .09, hexColor('#20242f'));
-            box(x - .22, y + 1.4, .44 * (1 - worn), .05, hsl(lerp(.33, 0, worn), .9, .55));
+            box(x - .22, y + 1.42, .44, .17, hexColor('#141822'));
+            box(x - .19, y + 1.45, .38 * (1 - worn), .11, hsl(lerp(.33, 0, worn), .9, .58));
         }
+        if (this.vip)
+            drawTile(vec2(x + .3, y + 1.2), vec2(.34), icons.star, hexColor('#ffd166'));
 
-        // what the signage upgrades tell the player
+        // what the signage upgrades tell the player, up close
+        if (isFarView())
+            return;
         const up = this.dest > this.origin;
         if (stats.destBoards)
-            drawText(floorLabel(this.dest), vec2(x, y + 1.72), .46, this.vip ? hexColor('#ffd166') : hexColor('#fff'), .07, hexColor('#141822'));
+            label(floorLabel(this.dest), x, y + 1.84, .46, hexColor(this.vip ? '#ffd166' : '#fff'));
         else if (stats.arrows)
-            drawTile(vec2(x, y + 1.72), vec2(.36), icons.arrow, up ? hexColor('#7cf0a0') : hexColor('#ff9a6b'), up ? PI / 2 : -PI / 2);
-        if (this.vip)
-            drawTile(vec2(x + .32, y + 1.16), vec2(.3), icons.star, hexColor('#ffd166'));
+        {
+            box(x - .22, y + 1.6, .44, .46, hexColor('#141822'));
+            drawTile(vec2(x, y + 1.83), vec2(.44), icons.arrow, hexColor(up ? '#7cf0a0' : '#ff9a6b'), up ? 0 : PI);
+        }
     }
 }
 
