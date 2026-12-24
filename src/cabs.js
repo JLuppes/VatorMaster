@@ -6,16 +6,16 @@
 */
 
 import {
-    abs, clamp, Color, drawRect, drawText, drawTile, EngineObject, lerp, max, min, mod,
-    particleEffect, randInt, time, timeDelta, timeReal, vec2,
+    abs, clamp, Color, drawRect, drawText, drawTile, EngineObject, lerp, max, min,
+    mod, particleEffect, randInt, time, timeDelta, timeReal, vec2,
 } from 'littlejsengine';
 import {
     building, cabs, icons, run, selectedCab, setCabs, setSelectedCab, sfx, stats, upgradeLevel,
 } from './state.js';
 import { CAB_COLORS, CAB_H, CAB_LETTERS, CAB_W, FLOOR_H, MAX_LANES } from './constants.js';
 import {
-    addRoomColumn, addShaftColumn, box, floorY, hexColor, laneX, layoutBuilding, pickTenantType,
-    setTenant, shadedBox,
+    addRoomColumn, addShaftColumn, box, floorY, hexColor, isFarView, label, laneX, layoutBuilding,
+    pickTenantType, setTenant, shade,
 } from './building.js';
 import { markFirstBoarding } from './game.js';
 
@@ -413,23 +413,26 @@ export class Cab extends EngineObject
         const shaftTop = floorY(building.floors);
 
         // cable and counterweight
-        drawRect(vec2(x, (y + CAB_H + shaftTop) / 2), vec2(.06, shaftTop - y - CAB_H), hexColor(upgradeLevel('cables') >= 2 ? '#c9a86b' : '#6c7486'));
+        drawRect(vec2(x, (y + CAB_H + shaftTop) / 2), vec2(.07, shaftTop - y - CAB_H), hexColor(upgradeLevel('cables') >= 2 ? '#c9a86b' : '#7c8498'));
         const weightY = shaftTop - y - CAB_H - 1.6;
-        box(x + CAB_W / 2 - .22, clamp(weightY, .2, shaftTop - 1.8), .16, 1.5, hexColor('#4a5163'));
+        box(x + CAB_W / 2 - .22, clamp(weightY, .2, shaftTop - 1.8), .18, 1.5, hexColor('#4f5870'));
 
         // over the cable so it does not cut through them, under the cab so it passes in front
         this.drawMarkers();
 
-        // selection glow
-        const selected = cabs[selectedCab] === this;
-        if (selected)
-            box(x - CAB_W / 2 - .1, y - .08, CAB_W + .2, CAB_H + .2, new Color(1, 1, 1, .55 + .3 * Math.sin(timeReal * 5)));
+        // light spills into the shaft, and the selected cab gets a white edge
+        drawTile(vec2(x, y + CAB_H / 2), vec2(4.4, 4.8), icons.glow, new Color(1, .86, .58, .2 + .2 * this.doorOpen));
+        if (cabs[selectedCab] === this)
+            box(x - CAB_W / 2 - .12, y - .1, CAB_W + .24, CAB_H + .24, new Color(1, 1, 1, .8 + .2 * Math.sin(timeReal * 4)));
 
-        // shell and warm lit interior
-        shadedBox(x - CAB_W / 2, y + .02, CAB_W, CAB_H, this.cabColor.lerp(hexColor('#fff'), .3), this.cabColor.scale(.82, 1));
-        shadedBox(x - CAB_W / 2 + .1, y + .1, CAB_W - .2, CAB_H - .3, hexColor('#fff6df'), hexColor('#eccf9b'));
-        box(x - .35, y + CAB_H - .27, .7, .07, hexColor('#ffffff'));
-        box(x - CAB_W / 2 + .1, y + .1, CAB_W - .2, .08, hexColor('#8c6a45'));
+        // shell with a roof beam and a sill, and a warm lit interior
+        const inner = CAB_W - .24, left = x - inner / 2, bottom = y + .14, height = CAB_H - .4;
+        box(x - CAB_W / 2, y + .02, CAB_W, CAB_H, this.cabColor);
+        box(x - CAB_W / 2, y + .02, CAB_W, .12, this.cabColor.scale(.6, 1));
+        box(left, bottom, inner, height, hexColor('#e2c594'));
+        shade(left, bottom, inner, height, hexColor('#fff4d8'));
+        box(left, bottom + .78, inner, .05, hexColor('#b08f5e')); // handrail
+        box(left, bottom, inner, .08, hexColor('#7d5b3a'));
 
         // riders stand in a row and squeeze up as it fills
         const count = this.riders.length;
@@ -437,28 +440,36 @@ export class Cab extends EngineObject
         this.riders.forEach((rider, i)=>
         {
             const offset = (i - (count - 1) / 2) * spread;
-            rider.drawFigure(x + offset, y + .12 + (i % 2) * .05);
+            rider.drawFigure(x + offset, y + .18 + (i % 2) * .05);
         });
 
         // doors slide apart, tinted glass so the riders still show
-        const doorWidth = (CAB_W - .2) / 2 * (1 - this.doorOpen);
+        const doorWidth = inner / 2 * (1 - this.doorOpen);
         if (doorWidth > .01)
         {
-            const glass = this.cabColor.lerp(hexColor('#333a4c'), .25).scale(1, .42);
-            box(x - CAB_W / 2 + .1, y + .1, doorWidth, CAB_H - .3, glass);
-            box(x + CAB_W / 2 - .1 - doorWidth, y + .1, doorWidth, CAB_H - .3, glass);
+            const glass = this.cabColor.lerp(hexColor('#333a4c'), .25).scale(1, .3);
+            const rim = this.cabColor.scale(.62, 1);
+            box(left, bottom, doorWidth, height, glass);
+            box(left + inner - doorWidth, bottom, doorWidth, height, glass);
+            box(left + doorWidth - .05, bottom, .05, height, rim);
+            box(left + inner - doorWidth, bottom, .05, height, rim);
         }
 
-        // the label and load on the roof
-        const full = count >= stats.capacity;
-        drawText(this.letter, vec2(x - .55, y + CAB_H + .25), .52, hexColor('#fff'), .08, hexColor('#141822'));
-        drawText(`${count}/${stats.capacity}`, vec2(x + .28, y + CAB_H + .23), .38, full ? hexColor('#ff8f6b') : hexColor('#e6edf7'), .06, hexColor('#141822'));
-        if (this.config.mode === 'auto')
-            drawText('AUTO', vec2(x, y + CAB_H - .1), .28, hexColor('#2a6d8a'));
+        // the letter and load on the roof, only the letter from far away, red when full
+        const full = count >= stats.capacity, fullColor = hexColor('#ff8f6b');
+        if (isFarView())
+            label(this.letter, x, y + CAB_H + .65, .8, full ? fullColor : this.cabColor, 10);
+        else
+        {
+            label(this.letter, x - .55, y + CAB_H + .3, .56, this.cabColor, 10);
+            label(`${count}/${stats.capacity}`, x + .3, y + CAB_H + .27, .46, full ? fullColor : hexColor('#f7f1e3'), 9);
+            if (this.config.mode === 'auto')
+                drawText('AUTO', vec2(x, y + CAB_H - .12), .28, hexColor('#1d2a3a'));
+        }
 
         // bossa nova
         if (stats.music && count && Math.sin(time * 2 + this.index) > .7)
-            drawText('♪', vec2(x + CAB_W / 2 - .2, y + CAB_H + .2 + mod(time, 1) * .3), .42, hexColor('#ffe9a8'), .05, hexColor('#141822'));
+            label('♪', x + CAB_W / 2 - .2, y + CAB_H + .2 + mod(time, 1) * .3, .46, hexColor('#ffe9a8'));
     }
 
     // Two separate things are marked on the lane at each floor, so they never read as each other:
@@ -494,7 +505,7 @@ export class Cab extends EngineObject
             if (stats.buttons)
                 drawTile(vec2(x, y), vec2(.26), icons.circle, this.cabColor);
             else
-                drawText('' + (i + 1), vec2(x, y), .46, this.cabColor);
+                drawText('' + (i + 1), vec2(x, y - .02), .54, this.cabColor, 0, undefined, 'center', undefined, 'bold');
         });
     }
 
@@ -504,7 +515,7 @@ export class Cab extends EngineObject
         const perRow = 6, spacing = .29;
         const pulse = needsStop ? .9 + .2 * Math.sin(timeReal * 6) : 1;
         if (needsStop)
-            drawTile(vec2(this.pos.x, y + .55), vec2(1.9, 1.3), icons.glow, new Color(1, .82, .3, .6));
+            drawTile(vec2(this.pos.x, y + .55), vec2(1.9, 1.3), icons.glow, new Color(1, .68, .3, .55));
         for (let i = 0; i < count; ++i)
         {
             const row = Math.floor(i / perRow);

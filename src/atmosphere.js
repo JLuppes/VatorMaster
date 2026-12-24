@@ -6,14 +6,16 @@
 */
 
 import {
-    cameraPos, clamp, Color, drawRect, drawRectGradient, drawTile, EngineObject, getCameraSize,
-    hsl, lerp, Light, lightSystem, LightSystemPlugin, min, mod, ParallaxLayer, particleEffect, percent,
+    cameraPos, clamp, Color, drawRect, drawTile, EngineObject, getCameraSize, hsl, lerp, Light,
+    lightSystem, LightSystemPlugin, mod, ParallaxLayer, particleEffect, percent,
     PI, postProcess, PostProcessPlugin, postProcessEffects, postProcessGlow, postProcessVignette,
     RandomGenerator, setShader, Shader, time, vec2, WHITE,
 } from 'littlejsengine';
 import { building, cabs, icons, run } from './state.js';
-import { CAB_H, FLOOR_H, ROOM_W, TENANT_TYPES } from './constants.js';
-import { box, drawTower, floorY, hexColor, isOnScreenBox } from './building.js';
+import { CAB_H, FLOOR_H, ROOM_W } from './constants.js';
+import {
+    box, drawTower, floorY, hexColor, isOnScreenBox, roomDarkness,
+} from './building.js';
 import { currentHour, drawTargetHighlight } from './game.js';
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -113,6 +115,8 @@ function updateMood()
 function applyMood()
 {
     lightSystem.ambientColor = mood.sky.light;
+    for (const lamp of lamps)
+        lamp.place();
     postProcess.values = {bloom: lerp(.1, .85, mood.lamps), vignette: lerp(.22, .5, mood.lamps)};
 }
 
@@ -205,14 +209,14 @@ function createSkyline()
 {
     const rows =
     [
-        {width: 90, height: 19, follow: .62, haze: .8,  low: .35, high: .95, seed: 31},
-        {width: 76, height: 13.5, follow: .45, haze: .55, low: .3,  high: .9,  seed: 47},
-        {width: 64, height: 8.5, follow: .28, haze: .3,  low: .3,  high: .85, seed: 63},
+        {width: 90, height: 24, follow: .62, haze: .8,  low: .35, high: .9,  seed: 31},
+        {width: 76, height: 19, follow: .45, haze: .55, low: .3,  high: .9,  seed: 47},
+        {width: 64, height: 13, follow: .28, haze: .3,  low: .3,  high: .85, seed: 63},
     ];
     rows.forEach((row, i)=>
     {
         const order = -1010 + i * 2, size = vec2(row.width, row.height);
-        const place = [vec2(0, row.height / 2), size, vec2(row.follow, 0)], pixels = vec2(1024, 512);
+        const place = [vec2(0, row.height / 2), size, vec2(row.follow, 0)], pixels = vec2(2048, 512);
 
         const walls = new ParallaxLayer(...place, order, (context, canvas)=> paintSkyline(context, canvas, row, false), pixels);
         walls.update = ()=> { walls.color = hexColor('#33405f').lerp(mood.sky.low, row.haze * .85); };
@@ -232,113 +236,146 @@ function createSkyline()
 function paintSkyline(context, canvas, row, onlyWindows)
 {
     const random = new RandomGenerator(row.seed), unit = canvas.x / row.width, unitY = canvas.y / row.height;
-    context.fillStyle = '#fff';
+    const rect = (x, y, w, h)=> context.fillRect(x * unit, canvas.y - (y + h) * unitY, w * unit, h * unitY);
     for (let x = 0; x < row.width - 1;)
     {
-        const w = Math.min(random.float(3.5, 7.5), row.width - x), h = row.height * random.float(row.low, row.high);
-        const rect = (rx, ry, rw, rh)=> context.fillRect(rx * unit, canvas.y - (ry + rh) * unitY, rw * unit, rh * unitY);
-        const roof = random.int(4), antenna = random.float(.4, 1.2);
+        const w = Math.min(random.float(4, 8), row.width - x), h = row.height * random.float(row.low, row.high);
+        const roof = random.int(4), litShare = random.float(.2, .5);
         if (!onlyWindows)
         {
+            context.fillStyle = '#fff';
             rect(x, 0, w, h);
-            roof === 1 && rect(x + w * .25, h, w * .5, .7);
-            roof === 2 && rect(x + w * .5, h, .12, antenna);
-            roof === 3 && rect(x + w * .1, h, w * .3, .4);
+            if (roof === 1)
+                rect(x + w * .2, h, w * .6, 1.1);
+            else if (roof === 2)
+                rect(x + w * .5, h, .14, 2.2);
+            else if (roof === 3)
+            {
+                // a water tank on legs
+                rect(x + w * .3, h, .1, .7);
+                rect(x + w * .3 + 1, h, .1, .7);
+                rect(x + w * .3 - .15, h + .6, 1.4, 1.1);
+            }
+            context.fillStyle = '#d4d4de';
+            rect(x + w - .5, 0, .5, h); // the side away from the light
         }
-        for (let wy = 1.2; wy < h - .8; wy += 1.5)
-            for (let wx = .6; wx < w - .7; wx += 1.1)
-                if (random.float() < .32 && onlyWindows)
-                    rect(x + wx, wy, .42, .66);
-        x += w + (random.float() < .3 ? random.float(.3, 1.4) : 0);
+        context.fillStyle = '#fff';
+        for (let wy = 1.6; wy < h - 1; wy += 1.7)
+            for (let wx = .8; wx < w - 1.1; wx += 1.15)
+                if (random.float() < litShare && onlyWindows)
+                    rect(x + wx, wy, .5, .8);
+        x += w + random.float(.1, 1.2);
     }
 }
 
 ///////////////////////////////////////////////////////////////////////////////
 // The street: rain, trees, sidewalk, road and cars
 
-const cars = [];
-const TREE_GAP = 13;
+const NIGHT_LIGHT = new Color(.34, .38, .62);
+const outdoorColors = new Map;
+
+// the color of a thing outdoors, only darkened here when the light system is not doing it
+export function outdoor(hex)
+{
+    if (effectsOn())
+        return hexColor(hex);
+    let color = outdoorColors.get(hex);
+    if (!color)
+        outdoorColors.set(hex, color = hexColor(hex).multiply(WHITE.lerp(NIGHT_LIGHT, mood.night)));
+    return color;
+}
 
 // spots along the sidewalk that step away from both sides of the tower, however wide it grows
 const curbSpot = (i, start, gap)=> i % 2 ?
     building.right + start + (i >> 1) * gap : building.left - start - (i >> 1) * gap;
 
+const carRandom = new RandomGenerator(9);
+const cars = Array.from({length: 7}, (_, i)=>
+({
+    start: carRandom.float(0, 240), speed: carRandom.float(3, 6), dir: i % 2 ? 1 : -1,
+    color: hsl(carRandom.float(), .42, .5), van: i % 3 === 2, pos: vec2(),
+}));
+
 function drawStreet()
 {
+    outdoorColors.clear();
     mood.rain && drawRain();
 
-    // trees behind the sidewalk
-    const view = getCameraSize(), left = cameraPos.x - view.x / 2, right = cameraPos.x + view.x / 2;
-    for (let i = 0; i < 40; ++i)
-    {
-        const x = curbSpot(i, 9.5, TREE_GAP);
-        if (x < left - 3 || x > right + 3)
-            continue;
-        const size = 2.3 + mod(i * .37, 1), sway = Math.sin(time * .9 + i) * .06;
-        box(x, 0, .3, 1.6, hexColor('#5b4636'));
-        drawTile(vec2(x + .15 + sway * .5, 2.1), vec2(size * 1.1, size), icons.circle, hexColor('#3f7449'));
-        drawTile(vec2(x + sway - .15, 2.5), vec2(size * .75), icons.circle, hexColor('#5a9a5c'));
-        drawTile(vec2(x + sway - .3, 2.8), vec2(size * .38), icons.circle, hexColor('#78b46b'));
-    }
+    const view = getCameraSize(), left = cameraPos.x - view.x / 2 - 1, right = left + view.x + 2, width = right - left;
 
-    // sidewalk and road
-    const mid = cameraPos.x, wide = view.x + 4;
-    drawRectGradient(vec2(mid, -.55), vec2(wide, 1.1), hexColor('#9aa1ab'), hexColor('#767d88'));
-    drawRect(vec2(mid, -1.14), vec2(wide, .16), hexColor('#565c67'));
-    drawRectGradient(vec2(mid, -3.1), vec2(wide, 3.9), hexColor('#3b404b'), hexColor('#2a2e38'));
+    // pavement on both sides with curbs, the near side runs on past the bottom of the view
+    const paving = mood.rain ? '#7f828a' : '#a9a59c', curb = mood.rain ? '#a2a4a8' : '#c4bfb3';
+    box(left, -1.1, width, 1.1, outdoor(paving));
+    box(left, -.12, width, .12, outdoor(curb));
+    box(left, -1.25, width, .2, outdoor('#77746f'));
+    box(left, -4.8, width, 3.55, outdoor(mood.rain ? '#343842' : '#474b56'));
+    box(left, -60, width, 55.2, outdoor(paving));
+    box(left, -5, width, .2, outdoor(curb));
+    for (let x = Math.ceil(left / 3) * 3; x < right; x += 3)
+        box(x, -1.1, .05, 1, outdoor('#918d85'));
     for (let x = Math.floor(left / 5) * 5; x < right; x += 5)
-        box(x, -3.1, 2.2, .14, hexColor('#d9d4b4'));
+        box(x, -3.08, 2.2, .12, outdoor('#d9d2b0'));
 
-    // the near curb, down to the bottom of any view
-    const bottom = min(cameraPos.y - view.y / 2, -6) - 1;
-    drawRect(vec2(mid, -5.12), vec2(wide, .2), hexColor('#7b828d'));
-    drawRectGradient(vec2(mid, (bottom - 5.2) / 2), vec2(wide, -5.2 - bottom), hexColor('#5d6470'), hexColor('#3d434f'));
-
-    // the tower's shade on the sidewalk
-    drawRectGradient(vec2((building.left + building.right) / 2, -.3), vec2(building.right - building.left + 1, .6),
-        new Color(0, 0, 0, .3), new Color(0, 0, 0, 0));
+    drawTrees(left, right);
 
     // a wet or night road mirrors the lamps
     const sheen = mood.lamps * (mood.rain ? .34 : .14);
     if (sheen > .02)
         for (const lamp of lamps)
-            drawTile(vec2(lamp.pos.x, -3.2), vec2(2.4, 4.4), icons.glow, new Color(1, .82, .5, sheen));
+            drawTile(vec2(lamp.pos.x, -3.1), vec2(2.4, 3.4), icons.glow, new Color(1, .82, .5, sheen));
 
-    drawCars();
+    // the far lane drives right, the near lane left
+    for (const farLane of [true, false])
+        for (const car of cars)
+            car.dir > 0 === farLane && drawCar(car, left, right);
 }
 
-function drawCars()
+function drawTrees(left, right)
 {
-    if (!cars.length)
+    for (let i = 0; i < 40; ++i)
     {
-        const random = new RandomGenerator(9);
-        for (let i = 0; i < 7; ++i)
-            cars.push({
-                dir: i % 2 ? 1 : -1, start: random.float(0, 240), speed: random.float(3, 6),
-                color: hsl(random.float(), .55, .52), van: random.float() < .3, pos: vec2(),
-            });
-    }
-    for (const car of cars)
-    {
-        const {dir, color, van} = car;
-        const x = mod(car.start + dir * time * car.speed, 240) - 120, y = dir > 0 ? -2.4 : -4;
-        car.pos.set(x, y);
-        if (!isOnScreenBox(x - 4, y, 8, 2))
+        const x = curbSpot(i, 7.5, 9), size = 1.9 + mod(i * .37, .9), sway = Math.sin(time * .9 + i) * .05;
+        if (x < left - 3 || x > right + 3)
             continue;
-
-        const roof = van ? .75 : .46;
-        drawTile(vec2(x, y - .2), vec2(3.2, .5), icons.circle, new Color(0, 0, 0, .3));
-        drawRectGradient(vec2(x, y + .3), vec2(2.5, .56), color.lerp(WHITE, .2), color.scale(.8, 1));
-        box(x - .78 - dir * .12, y + .56, van ? 1.9 : 1.45, roof, color.lerp(WHITE, .1));
-        box(x - .66 - dir * .12, y + .62, van ? 1.6 : 1.2, roof - .16, hexColor('#a9cfe0'));
-        for (const wheel of [-.75, .75])
-        {
-            drawTile(vec2(x + wheel, y), vec2(.52), icons.circle, hexColor('#15171d'));
-            drawTile(vec2(x + wheel, y), vec2(.22), icons.circle, hexColor('#9aa1ab'));
-        }
-        box(x + dir * 1.2 - .06, y + .3, .12, .16, hexColor('#fff3c4'));
-        box(x - dir * 1.2 - .06, y + .3, .12, .16, hexColor('#ff5b4a'));
+        drawTile(vec2(x, -.05), vec2(size * 1.2, .35), icons.circle, new Color(.1, .12, .2, .3));
+        box(x - .13, 0, .26, 1.7, outdoor('#5b4636'));
+        drawTile(vec2(x + sway * .5, size * .55 + 1.1), vec2(size * 1.15, size), icons.circle, outdoor('#35694a'));
+        drawTile(vec2(x + sway - size * .24, size * .5 + 1.25), vec2(size * .72), icons.circle, outdoor('#447d54'));
+        drawTile(vec2(x + sway * 1.5 + size * .14, size * .78 + 1.2), vec2(size * .74), icons.circle, outdoor('#5a9a60'));
     }
+}
+
+function drawCar(car, left, right)
+{
+    const {dir, color, van} = car;
+    const x = mod(car.start + dir * time * car.speed, 240) - 120, y = dir > 0 ? -2.55 : -4.25;
+    car.pos.set(x, y + .2);
+    if (x < left - 6 || x > right + 6)
+        return;
+    const body = effectsOn() ? color : color.multiply(WHITE.lerp(NIGHT_LIGHT, mood.night)), glass = outdoor('#bfe0ea');
+    const part = (dx, dy, w, h, c)=> box(dir > 0 ? x + dx : x - dx - w, y + dy, w, h, c);
+
+    drawTile(vec2(x, y + .02), vec2(3.3, .4), icons.circle, new Color(.05, .06, .12, .35));
+    part(-1.4, .22, 2.8, .52, body);
+    part(-1.4, .22, 2.8, .14, body.scale(.72, 1));
+    if (van)
+    {
+        part(-1.4, .7, 2.1, .72, body);
+        part(.05, .8, .55, .42, glass);
+    }
+    else
+    {
+        part(-.85, .7, 1.5, .5, body);
+        part(-.72, .74, .58, .36, glass);
+        part(-.04, .74, .58, .36, glass);
+    }
+    for (const dx of [-.85, .85])
+    {
+        drawTile(vec2(x + dx, y + .22), vec2(.58), icons.circle, outdoor('#1d2029'));
+        drawTile(vec2(x + dx, y + .22), vec2(.24), icons.circle, outdoor('#a4a8b2'));
+    }
+    part(-1.44, .5, .12, .16, hexColor('#e5533d'));
+    part(1.32, .48, .12, .18, hexColor('#fff1c4'));
 }
 
 function lightStreet()
@@ -394,8 +431,8 @@ class StreetLamp extends Light
         lamps.push(this);
     }
 
-    // the row moves out as the tower grows
-    update()
+    // the row moves out as the tower grows, also behind a paused title screen
+    place()
     {
         this.pos.x = curbSpot(this.index, 3.2, LAMP_GAP);
         this.color.a = mood.spill;
@@ -445,7 +482,8 @@ function lightTower()
             if (!isOnScreenBox(column.x, y, ROOM_W, FLOOR_H))
                 continue;
             const vacant = floor && !room.type;
-            lightBox(column.x, y, ROOM_W, FLOOR_H, hexColor(ROOM_LIGHT[room.type] || '#ffe2b0'), vacant ? .15 : .9);
+            const strength = vacant ? .15 : floor ? lerp(.9, .3, roomDarkness(room, mood.hour)) : .9;
+            lightBox(column.x, y, ROOM_W, FLOOR_H, hexColor(ROOM_LIGHT[room.type] || '#ffe2b0'), strength);
         }
     }
 

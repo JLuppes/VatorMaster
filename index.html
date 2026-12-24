@@ -8,16 +8,53 @@
   <link rel="icon" type="image/png" href="./favicon.png">
   <title>Vator Master</title>
   <style>
+    /* the same colors and corners as src/theme.js */
     #littlejs-menus {
-        --menu-bg:           rgba(24, 30, 48, .96);
-        --menu-fg:           #fdf6e3;
-        --menu-accent:       #ffc64a;
-        --menu-font:         "Trebuchet MS", Verdana, sans-serif;
-        --menu-border-width: 3px;
-        --menu-radius:       16px;
+        --menu-bg:            #171b27;
+        --menu-fg:            #f7f1e3;
+        --menu-accent:        #ffc64a;
+        --menu-disabled:      #98a1b5;
+        --menu-border-color:  #3a4359;
+        --menu-border-width:  1px;
+        --menu-radius:        14px;
+        --menu-font:          "Trebuchet MS", Verdana, sans-serif;
+        --menu-item-size:     1.0625em;
+        --menu-item-gap:      .5em;
+        --menu-item-bg:       #222838;
+        --menu-item-hover-bg: #30384c;
+        --menu-backdrop:      rgba(12, 14, 24, .62);
     }
-    .ljs-menu-panel[data-menu-id="levels"] { width: min(640px, 92vw); max-width: none; }
-    .ljs-menu-panel[data-menu-id="levels"] button { font-size: 17px; }
+    .ljs-menu-panel { box-shadow: 0 18px 50px rgba(6, 8, 16, .5); color-scheme: dark; scrollbar-width: thin; scrollbar-color: #3a4359 transparent; }
+    .ljs-menu-panel input[type="range"] { accent-color: #ffc64a; }
+    .ljs-menu-panel button.ljs-menu-item { font-weight: bold; border-radius: 8px; }
+    .ljs-menu-item.ljs-menu-text { color: #dcdfe4; line-height: 1.5; }
+    .ljs-menu-panel[data-menu-id="help"] { max-width: min(620px, 92vw); }
+    .ljs-menu-panel[data-menu-id="levels"] { width: min(620px, 92vw); max-width: none; }
+    .ljs-menu-panel[data-menu-id="levels"] button { font-size: 1em; text-align: left; }
+    .ljs-menu-panel[data-menu-id="levels"] button:last-child { text-align: center; }
+
+    /* the one main action of a menu */
+    .ljs-menu-panel [data-item-id="play"],
+    .ljs-menu-panel [data-item-id="resume"] { background: #ffc64a !important; color: #1d1a12; }
+    .ljs-menu-panel [data-item-id="play"]:hover,
+    .ljs-menu-panel [data-item-id="resume"]:hover { background: #ffd87f !important; }
+    .ljs-menu-panel .ljs-menu-item.ljs-selected { border-color: #f7f1e3; }
+
+    /* the title stands beside the tower instead of over it */
+    .ljs-menu-backdrop:has(+ [data-menu-id="title"]) { background: linear-gradient(90deg, rgba(12, 14, 28, .82), rgba(12, 14, 28, 0) 62%); }
+    .ljs-menu-panel[data-menu-id="title"] {
+        left: max(24px, 5vw); transform: translateY(-50%); animation: none;
+        width: min(33vw, 400px); min-width: 250px; padding: 0;
+        background: none; border: none; box-shadow: none;
+    }
+    .ljs-menu-panel[data-menu-id="title"] .ljs-menu-title {
+        font-size: clamp(46px, 6.2vw, 92px); line-height: .92; letter-spacing: -.02em;
+        text-align: left; color: #f7f1e3; margin-bottom: .3em;
+    }
+    .ljs-menu-panel[data-menu-id="title"] .ljs-menu-subtitle {
+        margin: 0; font-size: 1.15em; letter-spacing: 0; text-align: left; color: #ffc64a; opacity: 1;
+    }
+    .ljs-menu-panel[data-menu-id="title"] [data-item-id="bestLabel"] { padding: 0 0 .8em; font-size: .95em; text-align: left; color: #c3c9d6; }
   </style>
 </head>
 <body>

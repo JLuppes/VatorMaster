@@ -11,8 +11,8 @@ import {
     abs, cameraFit, cameraPos, cameraScale, clamp, Color,
     keyDirection, keyWasPressed, lerp, mainCanvasSize, mainContext, min, mouseIsDown, mousePos,
     mousePosScreen, mouseWasPressed, mouseWheel, paused, percent, setCameraPos, setCameraScale,
-    setCanvasPixelRatio, setDebugKey, setFontDefault, setSoundVolume, setTimeScale, timeDelta,
-    toggleFullscreen, vec2,
+    setCanvasPixelRatio, setDebugKey, setFontDefault, setSoundVolume, setTimeScale, TileInfo,
+    timeDelta, toggleFullscreen, vec2,
 } from 'littlejsengine';
 import {
     building, cabs, crowd, gameSpeed, gameState, run, selectedCab, setCabs, setCrowd,
@@ -24,16 +24,18 @@ import {
 } from './constants.js';
 import { applyScenario, makeDayReport, newRun, resetDayStats, submitReview } from './progress.js';
 import {
-    box, createBuilding, floorLabel, floorY, overnightChanges,
+    box, createBuilding, drawFloorNumber, floorLabel, floorY, hexColor,
+    overnightChanges, roomColumns,
 } from './building.js';
 import { createAtmosphere, rooftopSteam, setEffects, updateAtmosphere } from './atmosphere.js';
 import { spawnPeople } from './people.js';
 import { clearSavedRun, getSavedRun, restoreRun, saveRun } from './savedRun.js';
 import { applyPendingConstruction, rebuildCabs } from './cabs.js';
 import {
-    drawPhone, mouseOverPhone, phone, PHONE_FONT, phoneInput, phoneScreenWidth, uiRound, uiText,
+    drawPhone, mouseOverPhone, phone, phoneInput, phoneScreenWidth, uiHeading, uiRound, uiText,
     uiWrap,
 } from './phone.js';
+import { RADIUS, UI, UI_FONT } from './theme.js';
 import {
     bindPauseKey, clearSubmenuStack, createHelpMenu, createMenu, createOptionsMenu,
     createPauseMenu, createTitleMenu, getMenu, getSaveData, hideAllMenus, hideMenu, installAutoPause,
@@ -41,7 +43,7 @@ import {
     showConfirmDialog, showGameOverDialog, showMenu, submitBestScore,
 } from './lib/menus.js';
 import { SoundGenerator } from './lib/gameFx.js';
-import { initDefaultAtlas } from './lib/textureGenerator.js';
+import { DEFAULT_ICON_NAMES, drawToTexture, initDefaultAtlas } from './lib/textureGenerator.js';
 
 export let dayClock = 0;         // seconds into this day
 export let closingClock = 0;     // seconds since closing time
@@ -60,7 +62,7 @@ export function currentHour()
     if (gameState === 'night' || gameState === 'over')
         return min(DAY_END_HOUR + nightClock * .25, 21.5);
     if (gameState === 'title')
-        return 8.5;
+        return 19.6; // dusk, with the lights coming on
     return lerp(DAY_START_HOUR, DAY_END_HOUR, dayClock / DAY_SECONDS);
 }
 
@@ -240,13 +242,33 @@ export function gameInit()
     setCanvasPixelRatio(Math.min(devicePixelRatio, 2));
     setDebugKey('Backquote');   // Esc is the pause menu, the debug overlay moves out of its way
     setFontDefault('"Trebuchet MS", Verdana, sans-serif');
-    setIcons(initDefaultAtlas());
+    setIcons(makeIcons());
     createSounds();
     initSave();
     backToAttract();
     createAtmosphere();
     createMenus();
     showMenu('title');
+}
+
+// the usual shapes, with one that is not used here repainted as a fade from solid at the top to clear
+function makeIcons()
+{
+    const all = initDefaultAtlas();
+    const fade = drawToTexture(DEFAULT_ICON_NAMES.indexOf('pentagon'), (ctx)=>
+    {
+        const gradient = ctx.createLinearGradient(0, 50, 0, 450);
+        gradient.addColorStop(0, '#ffff');
+        gradient.addColorStop(1, '#fff0');
+        ctx.fillStyle = gradient;
+        ctx.fillRect(0, 0, 500, 500);
+    });
+    // Painting a tile also uploads the atlas again. That matters: initDefaultAtlas leaves it with straight
+    // alpha, which this engine version blends as premultiplied, and every soft edge gets a bright rim.
+
+    // only the middle of the tile is used, so nothing of its empty edges shows
+    all.fade = new TileInfo(fade.pos.add(fade.size.scale(.1)), fade.size.scale(.8), fade.textureInfo);
+    return all;
 }
 
 export function createSounds()
@@ -302,9 +324,7 @@ function createMenus()
     createTitleMenu({
         title:      'VATOR MASTER',
         subtitle:   'Going up. Eventually.',
-        titleFx:    {fill: 'gold'},
         playLabel:  'CLOCK IN',
-        playGlow:   true,
         onPlay:     ()=> confirmNewRun(()=> startRun(SCENARIOS[0])),
         onShow:     refreshContinue,
         revealOnClick: false,
@@ -476,13 +496,16 @@ export function towerInput()
 
 export function updateCamera()
 {
-    const hudSpace = 60; // pixels kept clear over the tower for the clock
+    // pixels kept clear for the clock over the tower, or for the title menu beside it
+    const title = gameState === 'title';
+    const hudSpace = title ? 10 : HUD_H * phone.s + 18;
+    const menuSpace = title ? min(mainCanvasSize.x * .42, 520) : 0;
     const top = floorY(building.floors) + 3.5, bottom = -5.4;
     const center = vec2((building.left + building.right) / 2, (top + bottom) / 2);
     const size = vec2(building.right - building.left + 5, top - bottom);
 
     // the engine works out the fit, then the view eases to it
-    cameraFit(center, size, 0, {right: phoneScreenWidth(), top: hudSpace});
+    cameraFit(center, size, 0, {left: menuSpace, right: phoneScreenWidth(), top: hudSpace});
     const targetScale = min(cameraScale, 46), targetPos = cameraPos.copy();
     fitScale = lerp(fitScale, targetScale, .06);
     fitPos = fitPos.lerp(targetPos, .06);
@@ -508,10 +531,11 @@ export function drawTargetHighlight()
         if (target.floor !== undefined)
         {
             const y = floorY(target.floor);
-            box(building.left, y, building.right - building.left, FLOOR_H - .14, new Color(1, 1, 1, .07));
+            box(building.left, y, building.right - building.left, FLOOR_H - .24, new Color(1, 1, 1, .1));
             const cab = target.cab || cabs[selectedCab];
             const x = cab.pos.x;
-            box(x - LANE_W / 2, y, LANE_W, FLOOR_H - .14, cab.cabColor.scale(1, .28));
+            box(x - LANE_W / 2, y, LANE_W, FLOOR_H - .24, cab.cabColor.scale(1, .3));
+            drawFloorNumber(target.floor, hexColor(UI.gold));
         }
     }
 }
@@ -524,49 +548,54 @@ export function gameRenderPost()
     drawPhone();
 }
 
+const HUD_W = 372, HUD_H = 56;   // in phone units, so it grows with the phone
+
 export function drawHud()
 {
-    const ctx = mainContext;
-    const hour = currentHour();
-    const width = mainCanvasSize.x - phoneScreenWidth();
+    if (gameState === 'title')
+        return;
+    const ctx = mainContext, hour = currentHour(), scale = phone.s;
+    const width = (mainCanvasSize.x - phoneScreenWidth()) / scale, height = mainCanvasSize.y / scale;
+
+    ctx.save();
+    ctx.scale(scale, scale);
 
     // the clock, top left over the sky
-    ctx.save();
-    const panelW = min(width - 20, 340);
-    uiRound(ctx, 10, 8, panelW, 46, 10, 'rgba(16,20,32,.78)');
-    uiText(ctx, `DAY ${run.day}`, 22, 22, 15, '#ffc64a', 'left', 'bold');
-    uiText(ctx, formatClock(hour), 22, 41, 13, '#fff', 'left', 'bold');
+    const panelW = min(width - 20, HUD_W);
+    uiRound(ctx, 10, 8, panelW, HUD_H, RADIUS.card, UI.overlay);
+    uiHeading(ctx, `DAY ${run.day}`, 24, 24, UI.gold);
+    uiText(ctx, formatClock(hour), 24, 45, 19, UI.text, 'left', 'bold');
 
-    const rush = rushLabel(hour);
-    const barX = 102, barW = panelW - 114;
-    uiText(ctx, rush, barX, 22, 11.5, rush.includes('RUSH') ? '#ff9a6b' : '#bcd3e6', 'left', 'bold');
+    const rush = rushLabel(hour), rushing = rush.includes('RUSH');
+    const barX = 126, barW = panelW - 130;
+    uiHeading(ctx, rush, barX, 24, rushing ? UI.bad : UI.soft);
 
-    // the day as a bar, with the rush hours marked
-    uiRound(ctx, barX, 35, barW, 8, 4, 'rgba(255,255,255,.15)');
-    const mark = (from, to)=> uiRound(ctx, barX + barW * percent(from, 7, 19), 35, barW * (percent(to, 7, 19) - percent(from, 7, 19)), 8, 3, 'rgba(255,154,107,.55)');
-    mark(7.5, 10);
-    mark(11.5, 14);
-    mark(16.5, 19);
-    uiRound(ctx, barX + barW * percent(hour, 7, 19) - 1.5, 32, 3, 14, 1.5, '#fff');
+    // the day as a bar, with the rush hours marked and the part already gone filled in
+    const dayX = (at)=> barX + barW * percent(at, DAY_START_HOUR, DAY_END_HOUR);
+    uiRound(ctx, barX, 41, barW, 8, 4, UI.line);
+    for (const [from, to] of [[7.5, 10], [11.5, 14], [16.5, 19]])
+        uiRound(ctx, dayX(from), 41, dayX(to) - dayX(from), 8, 4, hour >= from && hour < to ? UI.bad : 'rgba(255,141,120,.45)');
+    uiRound(ctx, dayX(hour) - 2.5, 36, 5, 18, 2.5, UI.screen);
+    uiRound(ctx, dayX(hour) - 1.5, 37, 3, 16, 1.5, UI.text);
 
     // coaching for the first days
     const tip = currentHint();
     if (tip && isPlaying() && !paused)
     {
-        const tipWidth = min(width - 40, 560);
-        const lines = uiWrap(ctx, tip, tipWidth - 24, 15, 'bold');
-        const tipH = lines.length * 20 + 14;
-        const tipY = 62;
-        uiRound(ctx, 10, tipY, tipWidth, tipH, 10, 'rgba(255,198,74,.96)');
-        lines.forEach((line, i)=> uiText(ctx, line, 22, tipY + 17 + i * 20, 15, '#20242f', 'left', 'bold'));
+        const lines = uiWrap(ctx, tip, min(width - 48, 400), 14, 'bold');
+        ctx.font = `bold 14px ${UI_FONT}`;
+        const tipW = lines.reduce((most, line)=> Math.max(most, ctx.measureText(line).width), 0) + 28;
+        uiRound(ctx, 10, 72, tipW, lines.length * 19 + 15, RADIUS.card, UI.gold);
+        lines.forEach((line, i)=> uiText(ctx, line, 24, 90 + i * 19, 14, UI.onGold, 'left', 'bold'));
     }
 
     // paused banner
     if (gameState === 'day' && gameSpeed === 0 && !paused)
     {
-        const cx = width / 2, cy = mainCanvasSize.y * .5;
-        uiRound(ctx, cx - 120, cy - 28, 240, 56, 12, 'rgba(16,20,32,.85)');
-        uiText(ctx, 'PAUSED  (Space)', cx, cy + 1, 22, '#ffc64a', 'center', 'bold');
+        const cx = width / 2, cy = height / 2;
+        uiRound(ctx, cx - 105, cy - 36, 210, 72, RADIUS.card, UI.overlay);
+        uiText(ctx, 'Paused', cx, cy - 9, 24, UI.gold, 'center', 'bold');
+        uiText(ctx, 'Space to resume', cx, cy + 17, 13, UI.soft, 'center');
     }
     ctx.restore();
 }
@@ -587,13 +616,13 @@ export function drawTooltip()
             best = person, bestDistance = distance;
     }
 
-    let text;
+    let title, detail;
     if (best)
     {
-        const tenant = TENANT_TYPES[best.tenantType];
-        text = `${best.vip ? 'VIP ' : ''}${best.name} (${tenant.label})  to floor ${floorLabel(best.dest)}`;
+        title = `${best.name} to floor ${floorLabel(best.dest)}`;
+        detail = `${best.vip ? 'VIP, ' : ''}${TENANT_TYPES[best.tenantType].label}`;
         if (best.state === 'queue')
-            text += `  waited ${best.waited.toFixed(0)}s`;
+            detail += `, waited ${best.waited.toFixed(0)}s`;
     }
     else
     {
@@ -601,18 +630,35 @@ export function drawTooltip()
         if (target.cab && abs(mousePos.y - target.cab.pos.y - CAB_H / 2) < CAB_H / 2)
         {
             const floors = [...new Set(target.cab.riders.map(r=> floorLabel(r.dest)))];
-            text = `Cab ${target.cab.letter}: ${target.cab.riders.length}/${stats.capacity} riders${floors.length ? ', going to ' + floors.join(' ') : ''}`;
+            title = `Cab ${target.cab.letter}`;
+            detail = `${target.cab.riders.length}/${stats.capacity} riders${floors.length ? ', going to ' + floors.join(' ') : ''}`;
+        }
+        else if (target.floor && !target.cab)
+        {
+            // whose room this is
+            const column = roomColumns().find(c=> mousePos.x > c.x && mousePos.x < c.x + c.w);
+            const room = column?.cells[target.floor];
+            if (room)
+            {
+                title = room.name || 'For lease';
+                detail = room.type ? `${TENANT_TYPES[room.type].label}, floor ${target.floor}` : `Floor ${target.floor}`;
+            }
         }
     }
-    if (!text)
+    if (!title)
         return;
 
-    const ctx = mainContext;
+    const ctx = mainContext, scale = phone.s;
     ctx.save();
-    ctx.font = `bold 13px ${PHONE_FONT}`;
-    const w = ctx.measureText(text).width + 18;
-    const x = min(mousePosScreen.x + 14, mainCanvasSize.x - phoneScreenWidth() - w - 4), y = mousePosScreen.y + 14;
-    uiRound(ctx, x, y, w, 24, 6, 'rgba(16,20,32,.92)');
-    uiText(ctx, text, x + 9, y + 12.5, 13, '#fff', 'left', 'bold');
+    ctx.scale(scale, scale);
+    ctx.font = `bold 13px ${UI_FONT}`;
+    const titleW = ctx.measureText(title).width;
+    ctx.font = `12px ${UI_FONT}`;
+    const w = Math.max(titleW, ctx.measureText(detail).width) + 24, h = 42;
+    const x = min(mousePosScreen.x / scale + 14, (mainCanvasSize.x - phoneScreenWidth()) / scale - w - 4);
+    const y = min(mousePosScreen.y / scale + 14, mainCanvasSize.y / scale - h - 4);
+    uiRound(ctx, x, y, w, h, RADIUS.control, UI.overlay);
+    uiText(ctx, title, x + 12, y + 14, 13, UI.text, 'left', 'bold');
+    uiText(ctx, detail, x + 12, y + 30, 12, UI.soft);
     ctx.restore();
 }
